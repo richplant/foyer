@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_extName__",
   "description": "__MSG_extDescription__",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "default_locale": "en",
   "browser_specific_settings": {
     "gecko": {
@@ -40,7 +40,9 @@
     "webNavigation",
     "webRequest",
     "webRequestBlocking",
-    "alarms"
+    "alarms",
+    "browserSettings",
+    "theme"
   ],
   "host_permissions": [
     "<all_urls>"

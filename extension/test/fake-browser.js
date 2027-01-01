@@ -151,6 +151,14 @@ export function createFakeBrowser() {
       return port;
     },
   };
+  b.theme = {
+    calls: [],
+    async update(theme) { b.theme.calls.push({ update: clone(theme) }); },
+    async reset() { b.theme.calls.push({ reset: true }); },
+  };
+  b.browserSettings = {
+    overrideContentColorScheme: { calls: [], async set(v) { b.browserSettings.overrideContentColorScheme.calls.push(clone(v)); return true; } },
+  };
   b.webRequest = { onBeforeRequest: event() };
   b.webNavigation = { onBeforeNavigate: event() };
   b.alarms = { created: [], create(name, info) { b.alarms.created.push({ name, info }); }, onAlarm: event() };

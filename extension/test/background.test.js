@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createFakeBrowser } from './fake-browser.js';
-import { createEmptyConfig, addWorkspace, addSection, addService, updateEntity } from '../lib/config.js';
+import { createEmptyConfig, addWorkspace, addSection, addService, updateEntity, removeEntity } from '../lib/config.js';
 import { packConfig } from '../lib/syncstore.js';
 import { createApp } from '../background/app.js';
 import { createNative } from '../background/native.js';
@@ -720,4 +720,82 @@ test('icons from a sign-in page are ignored; a page on another site the service 
   await b.runtime.onMessage.fire({ type: 'iconCandidates', candidates: [{ href: 'https://teams.live-example.net/t.png', size: 180 }] }, { tab: { ...tab, url: settled }, url: settled, id: b.runtime.id })[0];
   await app.idle();
   assert.deepEqual(fetched, ['https://teams.live-example.net/t.png']);
+});
+
+const ask = async (b, message) => {
+  const [answer] = b.runtime.onMessage.fire(message, { id: b.runtime.id, url: b.runtime.getURL('sidebar/sidebar.html') });
+  return answer;
+};
+const overrides = (b) => b.browserSettings.overrideContentColorScheme.calls.map((c) => c.value);
+
+test('colour scheme: the window follows the global choice, pages follow the shown service', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const app = await boot(b, config);
+  assert.deepEqual(b.theme.calls, [], 'nothing is touched while everything is on System');
+  await app.setLocal({ colourScheme: 'dark', serviceScheme: { [ids.B]: 'light' } });
+  await app.switchTo(ids.A);
+  await app.idle();
+  assert.deepEqual(b.theme.calls, [{ update: { colors: {}, properties: { color_scheme: 'dark' } } }]);
+  assert.equal(overrides(b).at(-1), 'dark', 'a service that follows Foyer gets the global choice');
+  await app.switchTo(ids.B);
+  await app.idle();
+  assert.equal(overrides(b).at(-1), 'light', 'a service with its own choice gets it');
+  assert.equal(b.theme.calls.length, 1, 'the window keeps the global choice');
+  await app.switchTo(ids.C);
+  await app.idle();
+  assert.equal(overrides(b).at(-1), 'dark');
+  await app.setLocal({ colourScheme: 'system' });
+  assert.deepEqual(b.theme.calls.at(-1), { reset: true });
+});
+
+test('colour scheme: a service set to System follows the desktop, not the window theme', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const app = await boot(b, config);
+  await app.setLocal({ colourScheme: 'dark', serviceScheme: { [ids.A]: 'system' } });
+  await app.switchTo(ids.A);
+  await app.idle();
+  assert.equal(overrides(b).at(-1), 'system', 'without a report from the host, Firefox decides');
+  b._.fromHost({ type: 'colourScheme', scheme: 'light' });
+  await app.idle();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(overrides(b).at(-1), 'light');
+  b._.fromHost({ type: 'colourScheme', scheme: 'dark' });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(overrides(b).at(-1), 'dark');
+  assert.equal((await ask(b, { type: 'getState' })).systemScheme, 'dark');
+});
+
+test('colour scheme: a change in Settings is applied at once to the shown service', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const app = await boot(b, config);
+  await app.switchTo(ids.A);
+  await app.idle();
+  await ask(b, { type: 'setLocal', patch: { serviceScheme: { [ids.A]: 'dark' } } });
+  assert.equal(overrides(b).at(-1), 'dark');
+  await ask(b, { type: 'setLocal', patch: { colourScheme: 'light', serviceScheme: {} } });
+  assert.equal(overrides(b).at(-1), 'light');
+});
+
+test('colour scheme: a service that is removed loses its own choice', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const app = await boot(b, config);
+  await app.setLocal({ serviceScheme: { [ids.A]: 'dark', [ids.B]: 'light' } });
+  await app.saveConfig(removeEntity(config, 'service', ids.A), {});
+  await app.idle();
+  assert.deepEqual(app.state.local.serviceScheme, { [ids.B]: 'light' });
+  assert.deepEqual((await b.storage.local.get('local')).local.serviceScheme, { [ids.B]: 'light' });
+});
+
+test('dock: the sidebar is told of a dock only when the host says so', async () => {
+  const b = createFakeBrowser();
+  const { config } = fixture();
+  await boot(b, config);
+  assert.equal((await ask(b, { type: 'getState' })).dock, false, 'no hello answer: an older host, no dock');
+  b._.fromHost({ type: 'hello', version: 1, dock: true });
+  assert.equal((await ask(b, { type: 'getState' })).dock, true);
+  assert.ok(b._.sidebarMessages.some((m) => m.type === 'changed'));
 });

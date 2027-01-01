@@ -31,6 +31,25 @@ function matchesIdp(hostname, idp) {
   return hostname === d || hostname.endsWith(`.${d}`);
 }
 
+/**
+ * Hosts that only sign people in (identity providers), matched with their
+ * subdomains. A service tab on one of these has not settled on its own site.
+ */
+export const SIGN_IN_HOSTS = [
+  'login.microsoftonline.com', 'login.microsoft.com', 'login.live.com', 'account.live.com', 'msauth.net', 'msftauth.net',
+  'accounts.google.com', 'appleid.apple.com', 'idmsa.apple.com', 'account.proton.me',
+  'okta.com', 'oktapreview.com', 'auth0.com', 'onelogin.com', 'duosecurity.com', 'pingidentity.com', 'pingone.com',
+  'jumpcloud.com', 'cloudflareaccess.com', 'b2clogin.com',
+];
+
+/** True if `url` is a sign-in page: a known sign-in host, or one of the service's own extra sign-in domains. */
+export function isSignInPage(url, service) {
+  const host = getHostname(url);
+  if (!host) return false;
+  const extra = Array.isArray(service?.extraIdps) ? service.extraIdps.filter((d) => typeof d === 'string' && d) : [];
+  return [...SIGN_IN_HOSTS, ...extra].some((idp) => matchesIdp(host, idp));
+}
+
 export function classify(url, service, rule) {
   let parsed;
   try { parsed = new URL(url); } catch { return 'inside'; }

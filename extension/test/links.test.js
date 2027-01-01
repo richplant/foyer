@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classify } from '../lib/links.js';
+import { classify, isSignInPage, siteOf } from '../lib/links.js';
 import { getRule } from '../lib/unread.js';
 
 const outlook = { url: 'https://outlook.cloud.microsoft/mail/', extraIdps: [] };
@@ -35,4 +35,15 @@ test('a non-text entry in extraIdps is ignored instead of breaking classificatio
   const service = { url: 'https://acme.slack.com/', type: 'slack', extraIdps: [42, null, 'sso.example.com'] };
   assert.equal(classify('https://sso.example.com/login', service, getRule('slack')), 'inside');
   assert.equal(classify('https://example.org/', service, getRule('slack')), 'external');
+});
+
+test('sign-in pages are known hosts or the service\'s own extra sign-in domains', () => {
+  const service = { url: 'https://outlook.live.com/mail/', extraIdps: ['sso.acme.example'] };
+  for (const url of ['https://login.microsoftonline.com/common/oauth2', 'https://login.live.com/', 'https://accounts.google.com/o/oauth2', 'https://acme.okta.com/app', 'https://sso.acme.example/saml']) {
+    assert.equal(isSignInPage(url, service), true, url);
+  }
+  for (const url of ['https://outlook.office.com/mail/', 'https://teams.cloud.microsoft/', 'not a url']) {
+    assert.equal(isSignInPage(url, service), false, url);
+  }
+  assert.equal(siteOf('https://a.b.example.co.uk/x'), 'example.co.uk');
 });

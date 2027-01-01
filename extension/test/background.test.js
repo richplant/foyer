@@ -702,7 +702,7 @@ test('a service page\'s icon list is used; a page that is not a service is ignor
   assert.deepEqual(fetched, ['https://a.example/touch.png']);
 });
 
-test('icons from a page on another site than the service\'s (a sign-in page) are ignored', async () => {
+test('icons from a sign-in page are ignored; a page on another site the service settles on gives its icon', async () => {
   const b = createFakeBrowser();
   const { config, ids } = fixture();
   await b.storage.sync.set(packConfig(config, {}).items);
@@ -711,9 +711,13 @@ test('icons from a page on another site than the service\'s (a sign-in page) are
   const app = createApp(b, { timers: noTimers, log: () => {}, fetch });
   app.start(); await app.ready; await app.idle();
   const tab = b._.tabs.find((t) => t.id === tabOf(app, ids.A));
-  const idpUrl = 'https://login.idp-example.net/authorize';
-  await b.runtime.onMessage.fire({ type: 'iconCandidates', candidates: [{ href: 'https://login.idp-example.net/t.png', size: 180 }] }, { tab: { ...tab, url: idpUrl }, url: idpUrl, id: b.runtime.id })[0];
-  b.tabs.onUpdated.fire(tab.id, { favIconUrl: 'https://login.idp-example.net/f.ico' }, { ...tab, url: idpUrl });
+  const idpUrl = 'https://login.microsoftonline.com/common/oauth2/authorize';
+  await b.runtime.onMessage.fire({ type: 'iconCandidates', candidates: [{ href: 'https://aadcdn.example/t.png', size: 180 }] }, { tab: { ...tab, url: idpUrl }, url: idpUrl, id: b.runtime.id })[0];
+  b.tabs.onUpdated.fire(tab.id, { favIconUrl: 'https://login.microsoftonline.com/f.ico' }, { ...tab, url: idpUrl });
   await app.idle();
   assert.deepEqual(fetched, []);
+  const settled = 'https://teams.live-example.net/v2/';
+  await b.runtime.onMessage.fire({ type: 'iconCandidates', candidates: [{ href: 'https://teams.live-example.net/t.png', size: 180 }] }, { tab: { ...tab, url: settled }, url: settled, id: b.runtime.id })[0];
+  await app.idle();
+  assert.deepEqual(fetched, ['https://teams.live-example.net/t.png']);
 });

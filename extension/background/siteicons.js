@@ -9,8 +9,9 @@
  *
  * The page's largest declared icon is preferred over the tab's favicon, which
  * is usually 16–32 px. Each icon remembers the site (registrable domain) it
- * came from: an icon from another site replaces it whatever its size, and
- * prune() drops it when the service moves to another site.
+ * came from, so an icon from another site replaces it whatever its size, and
+ * the service's configured site (`base`), so prune() drops it when the
+ * service's address moves to another site.
  */
 
 export const MAX_ICON_BYTES = 128 * 1024;
@@ -55,7 +56,7 @@ export async function shrinkImage(dataUrl, log = console.warn) {
  * @param opts.shrink  (dataUrl) => Promise<dataUrl>, to make a stored icon smaller
  */
 export function createSiteIcons(browser, { fetch = globalThis.fetch, log = console.warn, shrink = (d) => shrinkImage(d, log) } = {}) {
-  // serviceId -> { from: the address it came from, size: its declared size (0 unknown), site, data: a data: URL }
+  // serviceId -> { from: the address it came from, size: its declared size (0 unknown), site, base, data: a data: URL }
   let icons = {};
   // serviceId -> the last candidate list settled, so a page load with the same icons fetches nothing
   const tried = new Map();
@@ -68,8 +69,8 @@ export function createSiteIcons(browser, { fetch = globalThis.fetch, log = conso
 
   /**
    * Reads an icon. Resolves { data } on success, { retry: true } when it
-   * might work later (a network error or a 5xx), and {} when it won't (a
-   * 4xx, not an image, too large).
+   * might work later (a network error, 408, 429 or a 5xx), and {} when it
+   * won't (another 4xx, not an image, too large).
    */
   async function read(url) {
     let data = null;
@@ -78,7 +79,7 @@ export function createSiteIcons(browser, { fetch = globalThis.fetch, log = conso
     } else if (/^https?:\/\//i.test(url)) {
       try {
         const res = await fetch(url, { credentials: 'omit', cache: 'force-cache' });
-        if (res.status >= 500) return { retry: true };
+        if (res.status >= 500 || res.status === 408 || res.status === 429) return { retry: true };
         const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
         if (res.ok && type.startsWith('image/')) {
           const bytes = new Uint8Array(await res.arrayBuffer());
@@ -92,29 +93,31 @@ export function createSiteIcons(browser, { fetch = globalThis.fetch, log = conso
     return data ? { data: await shrink(data) } : {};
   }
 
-  async function keep(serviceId, from, size, site, data) {
-    icons[serviceId] = { from, size, site, data };
+  async function keep(serviceId, from, size, site, base, data) {
+    icons[serviceId] = { from, size, site, base, data };
     await save();
     return true;
   }
 
   /**
-   * Takes the tab's favicon for a service, from a page on `site`, unless a
-   * sharp page icon from the same site is kept. Resolves true if the stored icon changed.
+   * Takes the tab's favicon for a service, from a page on `site` (the service's
+   * configured site being `base`), unless a sharp page icon from the same site
+   * is kept. Resolves true if the stored icon changed.
    */
-  async function capture(serviceId, url, site) {
+  async function capture(serviceId, url, site, base = site) {
     if (!serviceId || !url) return false;
     const had = icons[serviceId];
     if (had && had.site === site && (had.from === url || (had.size ?? 0) >= SHARP)) return false;
     const { data } = await read(url);
-    return data ? keep(serviceId, url, 0, site, data) : false;
+    return data ? keep(serviceId, url, 0, site, base, data) : false;
   }
 
   /**
    * Takes the largest of the page's icons ({ href, size } from the content
-   * script, on a page on `site`) that can be read. Resolves true if the stored icon changed.
+   * script, on a page on `site`; the service's configured site is `base`) that
+   * can be read. Resolves true if the stored icon changed.
    */
-  async function captureFromPage(serviceId, candidates, site) {
+  async function captureFromPage(serviceId, candidates, site, base = site) {
     if (!serviceId || !Array.isArray(candidates)) return false;
     const list = candidates
       .filter((c) => c && typeof c.href === 'string' && /^(https?|data):/i.test(c.href) && Number.isFinite(c.size))
@@ -129,7 +132,7 @@ export function createSiteIcons(browser, { fetch = globalThis.fetch, log = conso
       const result = await read(c.href);
       if (result.data) {
         tried.set(serviceId, key);
-        return keep(serviceId, c.href, c.size, site, result.data);
+        return keep(serviceId, c.href, c.size, site, base, result.data);
       }
       retry ||= Boolean(result.retry);
     }
@@ -138,9 +141,12 @@ export function createSiteIcons(browser, { fetch = globalThis.fetch, log = conso
     return false;
   }
 
-  /** Keeps only icons of the services in `sites` (serviceId -> site) still on that site. Resolves true if any went. */
+  /**
+   * Keeps only icons of the services in `sites` (serviceId -> configured site)
+   * whose configured site is unchanged. Resolves true if any went.
+   */
   async function prune(sites) {
-    const gone = Object.keys(icons).filter((id) => !(id in sites) || (icons[id].site && icons[id].site !== sites[id]));
+    const gone = Object.keys(icons).filter((id) => !(id in sites) || (icons[id].base ?? icons[id].site) !== sites[id]);
     if (!gone.length) return false;
     for (const id of gone) { delete icons[id]; tried.delete(id); }
     await save();

@@ -60,6 +60,20 @@ test('anything that is not a small image is ignored', async () => {
   assert.ok(logged.length >= 1, 'a failed fetch is logged');
 });
 
+test('a 429 or 408 is tried again, like a 5xx', async () => {
+  let status = 429;
+  const calls = [];
+  const f = async (url) => { calls.push(url); return { ok: false, status, headers: { get: () => 'text/html' }, arrayBuffer: async () => png.buffer }; };
+  const icons = createSiteIcons({ storage: storage() }, { fetch: f, log: () => {} });
+  await icons.load();
+  const list = [{ href: 'https://a.example/t.png', size: 180 }];
+  await icons.captureFromPage('svc1', list, 'a.example');
+  status = 408;
+  await icons.captureFromPage('svc1', list, 'a.example');
+  await icons.captureFromPage('svc1', list, 'a.example');
+  assert.equal(calls.length, 3);
+});
+
 test('icons of services that no longer exist are dropped, and the cache survives a restart', async () => {
   const s = storage();
   const first = createSiteIcons({ storage: s }, { fetch: fakeFetch({}), log: () => {} });
@@ -109,10 +123,12 @@ test('an icon from another site replaces the kept one, whatever its size; prune 
   const fetch = fakeFetch({ 'https://idp.example/touch.png': { type: 'image/png', body: png }, 'https://app.example/f.png': { type: 'image/png', body: png } });
   const icons = createSiteIcons({ storage: storage() }, { fetch, log: () => {} });
   await icons.load();
-  await icons.captureFromPage('svc1', [{ href: 'https://idp.example/touch.png', size: 180 }], 'idp.example');
-  assert.equal(await icons.capture('svc1', 'https://app.example/f.png', 'app.example'), true, 'the service\'s own site wins');
+  await icons.captureFromPage('svc1', [{ href: 'https://idp.example/touch.png', size: 180 }], 'idp.example', 'app.example');
+  assert.equal(await icons.capture('svc1', 'https://app.example/f.png', 'app.example', 'app.example'), true, 'a page on another site replaces it');
   assert.equal(await icons.prune({ svc1: 'app.example' }), false);
-  assert.equal(await icons.prune({ svc1: 'elsewhere.example' }), true);
+  await icons.capture('svc1', 'https://learned.example/f.png', 'learned.example', 'app.example');
+  assert.equal(await icons.prune({ svc1: 'app.example' }), false, 'an icon from the site the service settled on stays');
+  assert.equal(await icons.prune({ svc1: 'elsewhere.example' }), true, 'the service\'s address moved to another site');
   assert.deepEqual(icons.all(), {});
 });
 

@@ -16,7 +16,7 @@ import { createNavigation } from './navigation.js';
 import { createWindowControl } from './window.js';
 import { createNative } from './native.js';
 import { createSiteIcons } from './siteicons.js';
-import { siteOf } from '../lib/links.js';
+import { siteOf, isSignInPage } from '../lib/links.js';
 
 const STALE_ALARM = 'foyer-stale';
 
@@ -44,11 +44,17 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
   }
 
   const serviceIdForTab = (tabId) => Object.keys(state.mapping).find((id) => state.mapping[id].tabId === tabId);
-  /** The service's site, if `pageUrl` is on it (so a sign-in page on another site gives no icon); otherwise null. */
-  const serviceSite = (serviceId, pageUrl) => {
+  /**
+   * Where a service page's icons may come from: { site: the page's site, base: the
+   * service's configured site }, or null for a sign-in page. A page on another site
+   * that is not a sign-in page is where the service has settled, and counts too.
+   */
+  const iconSite = (serviceId, pageUrl) => {
     const service = serviceId && serviceById(serviceId);
-    const site = service && siteOf(service.url);
-    return site && siteOf(pageUrl ?? '') === site ? site : null;
+    const base = service && siteOf(service.url);
+    const site = siteOf(pageUrl ?? '');
+    if (!base || !site) return null;
+    return site === base || !isSignInPage(pageUrl, service) ? { site, base } : null;
   };
   const serviceById = (id) => state.config?.services.find((s) => s.id === id);
   const serviceForCookieStore = (cookieStoreId) => {
@@ -252,8 +258,8 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     if (msg?.type === 'iconCandidates' && fromPage) {
       await ready;
       const id = serviceIdForTab(sender.tab?.id);
-      const site = serviceSite(id, sender.url);
-      if (site) enqueue(async () => { if (await siteIcons.captureFromPage(id, msg.candidates, site)) broadcast({ type: 'changed' }); });
+      const where = iconSite(id, sender.url);
+      if (where) enqueue(async () => { if (await siteIcons.captureFromPage(id, msg.candidates, where.site, where.base)) broadcast({ type: 'changed' }); });
       return null;
     }
     if (fromPage) throw new Error('not-allowed');
@@ -297,8 +303,8 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
       if (change?.status === 'loading') { const id = serviceIdForTab(tabId); if (id) state.baselined.delete(id); }
       if (change?.favIconUrl) {
         const id = serviceIdForTab(tabId);
-        const site = serviceSite(id, tab?.url);
-        if (site) enqueue(async () => { if (await siteIcons.capture(id, change.favIconUrl, site)) broadcast({ type: 'changed' }); });
+        const where = iconSite(id, tab?.url);
+        if (where) enqueue(async () => { if (await siteIcons.capture(id, change.favIconUrl, where.site, where.base)) broadcast({ type: 'changed' }); });
       }
     });
     browser.alarms.onAlarm.addListener((a) => { if (a.name === STALE_ALARM) enqueue(checkStale); });

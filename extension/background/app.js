@@ -30,6 +30,7 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     // Starts at a random point, so a page's revision from an earlier background run never matches.
     revision: crypto.getRandomValues(new Uint32Array(1))[0] * 1024,
     unread: {}, lastSignalAt: {}, baselined: new Set(), trayAvailable: null, startedAt: now(),
+    settingsTarget: null, // where the Settings page should go when it opens: a new group, or a group's settings or add-service form
     dock: false, systemScheme: null, // what the host last said: the dock capability and the desktop's scheme
   };
   let queue = Promise.resolve();
@@ -300,6 +301,19 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
       case 'getState':
         return { autostart: Boolean((await browser.storage.local.get('autostart')).autostart), activeServiceId: await activeServiceId(), config: state.config, icons: state.icons, local: state.local, totals: totals(), workspacesVisible: workspacesVisible(state.config), trayAvailable: state.trayAvailable, dock: state.dock, systemScheme: state.systemScheme, revision: state.revision, siteIcons: siteIcons.all() };
       case 'switchTo': return switchTo(msg.serviceId);
+      case 'openSettings': {
+        // The Settings page picks the target up (takeSettingsTarget) once it is open: it may be loading, or already showing.
+        const { kind, workspaceId, sectionId, id } = msg.target ?? {};
+        if (['newSection', 'section', 'addService'].includes(kind)) state.settingsTarget = { kind, workspaceId, sectionId, id };
+        await browser.runtime.openOptionsPage();
+        broadcast({ type: 'changed' });
+        return null;
+      }
+      case 'takeSettingsTarget': {
+        const target = state.settingsTarget;
+        state.settingsTarget = null;
+        return target;
+      }
       case 'saveConfig': return saveConfig(msg.config, msg.icons ?? state.icons, { baseRevision: msg.baseRevision });
       case 'setLocal': return setLocal(msg.patch ?? {});
       case 'setAutostart':

@@ -372,6 +372,32 @@
   "copyFailed": {
     "message": "The address couldn't be copied."
   },
+  "foldGroup": {
+    "message": "Fold $NAME$",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "unfoldGroup": {
+    "message": "Unfold $NAME$",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "newGroup": {
+    "message": "New group"
+  },
+  "newGroupName": {
+    "message": "New group"
+  },
+  "renameGroup": {
+    "message": "Rename"
+  },
+  "addServiceToGroup": {
+    "message": "Add a service to this group"
+  },
+  "groupSettings": {
+    "message": "Group settings"
+  },
+  "groupNameEmpty": {
+    "message": "A group needs a name, so the old one stays."
+  },
   "colourScheme": {
     "message": "Colour scheme"
   },

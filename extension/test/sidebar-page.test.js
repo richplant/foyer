@@ -177,3 +177,114 @@ test('room for the docked Firefox buttons is reserved only when the host reporte
   await page.changed();
   assert.equal('dock' in page.doc.getElementById('root').dataset, false);
 });
+
+const header = (doc, id) => doc.querySelector(`.section-header[data-section-id="${id}"]`);
+
+test('the chevron folds at once; the name waits for a possible double-click', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const s = state();
+  const page = await open((m) => (m.type === 'getState' ? s : null));
+  const folds = () => page.sent.filter((m) => m.type === 'setLocal');
+  header(page.doc, s.sectionId).querySelector('.chev').click();
+  await page.settle();
+  assert.equal(folds().length, 1, 'the chevron folds immediately');
+  header(page.doc, s.sectionId).querySelector('.name').click();
+  await page.settle();
+  assert.equal(folds().length, 1, 'a click on the name is held back');
+  mock.timers.tick(300);
+  await page.settle();
+  assert.equal(folds().length, 2, 'and folds once no second click came');
+  assert.deepEqual(folds()[1].patch.collapsed, { [s.sectionId]: true });
+});
+
+test('double-clicking a group name renames it in place without folding; Enter saves through the revision-checked save', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const s = state();
+  const page = await open((m) => (m.type === 'getState' ? s : null));
+  const name = () => header(page.doc, s.sectionId).querySelector('.name');
+  name().dispatchEvent(new page.doc.defaultView.MouseEvent('click', { bubbles: true, detail: 1 }));
+  name().dispatchEvent(new page.doc.defaultView.MouseEvent('click', { bubbles: true, detail: 2 }));
+  name().dispatchEvent(new page.doc.defaultView.MouseEvent('dblclick', { bubbles: true, detail: 2 }));
+  await page.settle(); mock.timers.tick(500); await page.settle();
+  assert.equal(page.sent.filter((m) => m.type === 'setLocal').length, 0, 'no fold, not even a late one');
+  const input = page.doc.querySelector('input.rename');
+  assert.ok(input && page.doc.activeElement === input, 'the field has focus');
+  assert.equal(input.value, 'Acme');
+  input.value = '  Acme Ltd ';
+  input.dispatchEvent(new page.doc.defaultView.Event('input', { bubbles: true }));
+  input.dispatchEvent(new page.doc.defaultView.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await page.settle();
+  const save = page.sent.find((m) => m.type === 'saveConfig');
+  assert.equal(save.config.sections[0].name, 'Acme Ltd');
+  assert.equal(save.baseRevision, s.revision);
+  assert.equal(page.doc.querySelector('input.rename'), null);
+});
+
+test('Escape drops a rename, and an empty name is refused with a message', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const s = state();
+  const page = await open((m) => (m.type === 'getState' ? s : null));
+  const key = (input, k) => input.dispatchEvent(new page.doc.defaultView.KeyboardEvent('keydown', { key: k, bubbles: true }));
+  header(page.doc, s.sectionId).dispatchEvent(new page.doc.defaultView.KeyboardEvent('keydown', { key: 'F2', bubbles: true }));
+  let input = page.doc.querySelector('input.rename');
+  assert.ok(input, 'F2 on the focused header starts a rename');
+  input.value = 'Changed'; input.dispatchEvent(new page.doc.defaultView.Event('input', { bubbles: true }));
+  key(input, 'Escape'); await page.settle();
+  assert.equal(page.sent.some((m) => m.type === 'saveConfig'), false);
+  assert.equal(header(page.doc, s.sectionId).querySelector('.name').textContent, 'Acme');
+  header(page.doc, s.sectionId).dispatchEvent(new page.doc.defaultView.KeyboardEvent('keydown', { key: 'F2', bubbles: true }));
+  input = page.doc.querySelector('input.rename');
+  input.value = '   '; input.dispatchEvent(new page.doc.defaultView.Event('input', { bubbles: true }));
+  key(input, 'Enter'); await page.settle(); mock.timers.tick(100); await page.settle();
+  assert.equal(page.sent.some((m) => m.type === 'saveConfig'), false, 'the old name stays');
+  assert.equal(status(page.doc), messages.groupNameEmpty.message);
+});
+
+test('leaving the field saves the rename', async () => {
+  const s = state();
+  const page = await open((m) => (m.type === 'getState' ? s : null));
+  header(page.doc, s.sectionId).dispatchEvent(new page.doc.defaultView.KeyboardEvent('keydown', { key: 'F2', bubbles: true }));
+  const input = page.doc.querySelector('input.rename');
+  input.value = 'Renamed'; input.dispatchEvent(new page.doc.defaultView.Event('input', { bubbles: true }));
+  input.blur(); await page.settle();
+  assert.equal(page.sent.find((m) => m.type === 'saveConfig')?.config.sections[0].name, 'Renamed');
+});
+
+test('a group header has a context menu: rename, fold, add a service, group settings', async () => {
+  const s = state();
+  const page = await open((m) => (m.type === 'getState' ? s : null));
+  const menu = page.doc.getElementById('group-menu');
+  assert.equal(menu.hidden, true);
+  header(page.doc, s.sectionId).dispatchEvent(new page.doc.defaultView.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  assert.equal(menu.hidden, false);
+  assert.deepEqual([...menu.querySelectorAll('button')].map((b) => b.dataset.groupAction), ['rename', 'fold', 'addService', 'groupSettings']);
+  menu.querySelector('[data-group-action="addService"]').click(); await page.settle();
+  assert.deepEqual(page.sent.at(-1), { type: 'openSettings', target: { kind: 'addService', sectionId: s.sectionId } });
+  assert.equal(menu.hidden, true);
+  header(page.doc, s.sectionId).dispatchEvent(new page.doc.defaultView.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  menu.querySelector('[data-group-action="groupSettings"]').click(); await page.settle();
+  assert.deepEqual(page.sent.at(-1), { type: 'openSettings', target: { kind: 'section', id: s.sectionId } });
+  header(page.doc, s.sectionId).dispatchEvent(new page.doc.defaultView.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  menu.querySelector('[data-group-action="fold"]').click(); await page.settle();
+  assert.deepEqual(page.sent.at(-1).patch, { collapsed: { [s.sectionId]: true } });
+  header(page.doc, s.sectionId).dispatchEvent(new page.doc.defaultView.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  menu.querySelector('[data-group-action="rename"]').click(); await page.settle();
+  assert.ok(page.doc.querySelector('input.rename'));
+  page.doc.dispatchEvent(new page.doc.defaultView.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+});
+
+test('Escape closes the group menu and returns to the header', async () => {
+  const s = state();
+  const page = await open((m) => (m.type === 'getState' ? s : null));
+  header(page.doc, s.sectionId).dispatchEvent(new page.doc.defaultView.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  page.doc.dispatchEvent(new page.doc.defaultView.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(page.doc.getElementById('group-menu').hidden, true);
+  assert.equal(page.doc.activeElement, header(page.doc, s.sectionId));
+});
+
+test('"New group" opens Settings with a new group for the current workspace', async () => {
+  const s = state();
+  const page = await open((m) => (m.type === 'getState' ? s : null));
+  page.doc.querySelector('.new-group').click(); await page.settle();
+  assert.deepEqual(page.sent.at(-1), { type: 'openSettings', target: { kind: 'newSection', workspaceId: s.config.workspaces[0].id } });
+});

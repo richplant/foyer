@@ -49,3 +49,13 @@ test('a stale rejection is reported as stale, not as an error', async () => {
   rejectFirst(new Error('background restarted'));
   assert.equal(await first, undefined);
 });
+
+test('a group\'s new name is trimmed, and empty or unchanged names are refused', async () => {
+  const { renamedTo } = await import('../sidebar/view.js');
+  assert.equal(renamedTo('Acme', '  Acme Ltd  '), 'Acme Ltd');
+  assert.equal(renamedTo('Acme', ''), null);
+  assert.equal(renamedTo('Acme', '   \t '), null);
+  assert.equal(renamedTo('Acme', 'Acme'), null);
+  assert.equal(renamedTo('Acme', ' Acme '), null);
+  assert.equal(renamedTo('Acme', undefined), null);
+});

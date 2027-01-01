@@ -39,3 +39,9 @@ export function latestOnly() {
     );
   };
 }
+
+/** A group's name after an edit: the trimmed text, or null (keep the old name) when it is empty or unchanged. */
+export function renamedTo(oldName, raw) {
+  const name = String(raw ?? '').trim();
+  return name && name !== oldName ? name : null;
+}

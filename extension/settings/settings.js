@@ -186,7 +186,7 @@ function moveButtons(kind, id, name) {
 
 function addServiceForm(sectionId) {
   const error = el('p', { className: 'error', hidden: true });
-  const type = el('select', {}, ...CATALOGUE.map((e) => el('option', { value: e.type }, e.name)));
+  const type = el('select', { 'data-add-service': sectionId }, ...CATALOGUE.map((e) => el('option', { value: e.type }, e.name)));
   const name = el('input', { type: 'text', placeholder: t('name'), 'aria-label': t('name') });
   const detail = el('input', { type: 'text', 'aria-label': t('address') });
   const sync = () => {
@@ -214,7 +214,7 @@ function sectionBlock(section) {
   const workspaces = [...view.config.workspaces].sort(byOrder);
   return el('div', { className: 'section', style: `border-color:${section.colour}`, dataset: { sectionId: section.id } },
     el('div', { className: 'row' },
-      textInput(section.name, (v) => v && save(updateEntity(view.config, 'section', section.id, { name: v })), { className: 'grow', 'aria-label': t('sectionName') }),
+      textInput(section.name, (v) => v && save(updateEntity(view.config, 'section', section.id, { name: v })), { className: 'grow', 'aria-label': t('sectionName'), 'data-section-name': section.id }),
       textInput(section.tag, (v) => save(updateEntity(view.config, 'section', section.id, { tag: v.toUpperCase().slice(0, 4) })), { size: 4, maxlength: 4, 'aria-label': t('tag') }),
       el('input', { type: 'color', value: section.colour, 'aria-label': t('colour'), onchange: (e) => save(updateEntity(view.config, 'section', section.id, { colour: e.target.value })) }),
       ...toggles('section', section),
@@ -394,12 +394,30 @@ function applyScheme() {
   else delete document.documentElement.dataset.scheme;
 }
 
-async function refresh() {
+/**
+ * Where the sidebar sent us: a new group (created here, its name field focused so it can be named),
+ * a group's settings, or the form that adds a service to a group. Taken once, so a reload doesn't repeat it.
+ */
+async function goToTarget(target) {
+  let focus = null;
+  if (target.kind === 'newSection') {
+    const workspace = view.config.workspaces.find((w) => w.id === target.workspaceId) ?? view.config.workspaces[0];
+    const name = t('newGroupName');
+    const made = addSection(view.config, { workspaceId: workspace.id, name, tag: defaultTag(name), colour: '#2b6cb0' });
+    await save(made.config);
+    focus = `[data-section-name="${made.id}"]`;
+  } else if (target.kind === 'section') focus = `[data-section-name="${target.id}"]`;
+  else if (target.kind === 'addService') focus = `[data-add-service="${target.sectionId}"]`;
+  await refresh({ focus });
+}
+
+async function refresh({ focus = null } = {}) {
   view = await send({ type: 'getState' });
   applyScheme();
-  // Don't redraw under the user's cursor while they are typing in a field.
+  const pending = (focus || window.location.hash === '#firstrun') ? null : await send({ type: 'takeSettingsTarget' });
+  // Don't redraw under the user's cursor while they are typing in a field (unless the sidebar sent us somewhere).
   const active = document.activeElement;
-  if (active && root.contains(active) && active.matches('input[type=text], input[type=url], input[type=password]')) return;
+  if (!pending && !focus && active && root.contains(active) && active.matches('input[type=text], input[type=url], input[type=password]')) return;
   // Other controls (checkboxes, the icon size slider) are redrawn: keep keyboard focus on the same
   // one, found by id, or else by its place among the page's controls.
   const controls = () => [...root.querySelectorAll('input, select, textarea, button, a[href]')];
@@ -412,6 +430,14 @@ async function refresh() {
   const byPlace = index >= 0 && controls().length === count ? controls()[index] : null;
   const target = (focusedId && document.getElementById(focusedId)) || byPlace;
   target?.focus({ preventScroll: true });
+  if (focus) {
+    const field = document.querySelector(focus);
+    field?.scrollIntoView?.({ block: 'center' });
+    field?.focus();
+    field?.select?.();
+    return;
+  }
+  if (pending) await goToTarget(pending);
 }
 
 browser.runtime.onMessage.addListener((m) => { if (m?.type === 'changed') refresh(); });

@@ -206,3 +206,36 @@ test('tiles take this computer\'s icon size', () => {
   assert.equal(draw(c, unread, { iconSize: 48 }).style.getPropertyValue('--tile'), '48px');
   assert.equal(draw(c, unread, { iconSize: 999 }).style.getPropertyValue('--tile'), '56px');
 });
+
+test('a group header has a chevron, and a tooltip saying what a click does', () => {
+  const { c, ids, unread } = fixture();
+  const t = (k, subs = []) => `«${k}${subs.join(',')}»`;
+  const open = draw(c, unread, {}, null, { t }).querySelector(`.section-header[data-section-id="${ids.acme}"]`);
+  assert.ok(open.querySelector('.chev:first-child'), 'the chevron comes first');
+  assert.equal(open.title, '«foldGroupAcme»');
+  assert.equal(open.getAttribute('aria-expanded'), 'true');
+  assert.match(open.getAttribute('aria-label'), /Acme/, 'the unread label stays');
+  const folded = draw(c, unread, { collapsed: { [ids.acme]: true } }, null, { t }).querySelector(`.section-header[data-section-id="${ids.acme}"]`);
+  assert.equal(folded.title, '«unfoldGroupAcme»');
+  assert.equal(folded.getAttribute('aria-expanded'), 'false');
+});
+
+test('a "New group" button follows the last group', () => {
+  const { c, unread } = fixture();
+  const sections = draw(c, unread, {}, null, { t: (k) => `«${k}»` }).querySelector('.sections');
+  const last = sections.lastElementChild;
+  assert.equal(last.dataset.action, 'newGroup');
+  assert.equal(last.title, '«newGroup»');
+  assert.ok(last.classList.contains('new-group'));
+  assert.ok(draw(createEmptyConfig(), {}).querySelector('.new-group'), 'also with no groups yet');
+});
+
+test('a group being renamed shows a text field in place of the header button', () => {
+  const { c, ids, unread } = fixture();
+  const root = draw(c, unread, {}, null, { renaming: { id: ids.acme, value: 'Acme Ltd' } });
+  const header = root.querySelector(`.section-header[data-section-id="${ids.acme}"]`);
+  assert.equal(header.localName, 'div', 'a field can\'t live in a button');
+  assert.equal(header.querySelector('input.rename').value, 'Acme Ltd');
+  assert.equal(root.querySelectorAll('.rename').length, 1);
+  assert.equal(root.querySelector(`.section-header[data-section-id="${ids.globex}"]`).localName, 'button');
+});

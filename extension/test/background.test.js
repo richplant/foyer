@@ -799,3 +799,18 @@ test('dock: the sidebar is told of a dock only when the host says so', async () 
   assert.equal((await ask(b, { type: 'getState' })).dock, true);
   assert.ok(b._.sidebarMessages.some((m) => m.type === 'changed'));
 });
+
+test('settings target: the sidebar sends the Settings page to a group, once', async () => {
+  const b = createFakeBrowser();
+  const { config } = fixture();
+  await boot(b, config);
+  let opened = 0;
+  b.runtime.openOptionsPage = async () => { opened += 1; };
+  await ask(b, { type: 'openSettings', target: { kind: 'newSection', workspaceId: config.workspaces[0].id } });
+  assert.equal(opened, 1);
+  assert.deepEqual(await ask(b, { type: 'takeSettingsTarget' }), { kind: 'newSection', workspaceId: config.workspaces[0].id, sectionId: undefined, id: undefined });
+  assert.equal(await ask(b, { type: 'takeSettingsTarget' }), null, 'taken once');
+  await ask(b, { type: 'openSettings', target: { kind: 'bogus' } });
+  assert.equal(await ask(b, { type: 'takeSettingsTarget' }), null, 'unknown targets are ignored, Settings still opens');
+  assert.equal(opened, 2);
+});

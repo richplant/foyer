@@ -30,8 +30,17 @@ button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; bor
 
 .sections { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 16px; }
 .section { border-left: 3px solid; padding-left: 7px; }
-.section-header { display: flex; align-items: center; gap: 6px; width: 100%; font-weight: 600; font-size: 11px; margin-bottom: 6px; white-space: nowrap; position: relative; }
-.section-header .name { overflow: hidden; text-overflow: ellipsis; }
+.section-header { display: flex; align-items: center; gap: 6px; width: 100%; font-weight: 600; font-size: 11px; margin-bottom: 6px; padding: 3px 4px; border-radius: 6px; white-space: nowrap; position: relative; text-align: start; }
+button.section-header:hover { background: var(--line); }
+.section-header .name { overflow: hidden; text-overflow: ellipsis; user-select: none; }
+/* Disclosure chevron: down when open, right when folded. */
+.chev { flex: none; width: 6px; height: 6px; margin: 0 2px; border-right: 2px solid var(--muted-fg); border-bottom: 2px solid var(--muted-fg); transform: rotate(45deg) translate(-1px, -1px); transition: transform .12s; }
+.section.collapsed .chev { transform: rotate(-45deg); }
+@media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
+.rename { flex: 1; min-width: 0; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--focus); border-radius: 4px; padding: 1px 4px; }
+.new-group { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; padding: 8px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted-fg); }
+.new-group:hover { background: var(--line); color: var(--fg); }
+.new-group .plus { font-size: 16px; line-height: 1; }
 .section-header .tag { display: none; font-size: 9px; font-weight: 700; text-transform: uppercase; padding: 1px 4px; border-radius: 3px; color: #fff; }
 .section-header .badge { position: static; margin-left: auto; }
 .section.collapsed .section-header { opacity: .8; }
@@ -52,8 +61,9 @@ button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; bor
 .toolbar { position: relative; display: flex; gap: 4px; justify-content: space-around; padding: 6px; border-top: 1px solid var(--line); }
 .tool { width: 28px; height: 28px; border-radius: 6px; font-size: 15px; color: var(--muted-fg); }
 .tool:hover { background: var(--line); color: var(--fg); }
-.menu { position: absolute; bottom: 40px; left: 6px; z-index: 2; display: flex; flex-direction: column; min-width: 200px; padding: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / .35); }
+.menu { position: absolute; bottom: 40px; left: 6px; right: 6px; max-width: 240px; z-index: 2; display: flex; flex-direction: column; padding: 4px; /* inside the page: it can't draw outside its width */ background: var(--bg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / .35); }
 .menu[hidden] { display: none; }
+.group-menu { position: fixed; z-index: 3; left: 6px; right: 6px; max-width: 240px; bottom: auto; }
 .menu button { text-align: start; padding: 6px 10px; border-radius: 5px; }
 .menu button:hover { background: var(--line); }
 .menu [data-action="settings"] { display: none; } /* the row has its own ⚙ button, except on the rail */
@@ -73,7 +83,10 @@ button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; bor
 @container sidebar (max-width: 63.98px) {
   .sections { padding: 6px 0; align-items: center; }
   .section { border-left: 0; padding-left: 0; display: flex; flex-direction: column; align-items: center; }
-  .section-header { justify-content: center; }
+  .section-header { justify-content: center; gap: 2px; padding: 2px; margin-bottom: 6px; }
+  .chev { width: 4px; height: 4px; margin: 0 1px; border-width: 1.5px; }
+  .new-group { padding: 0; width: 34px; height: 34px; border-radius: 9px; }
+  .new-group .label { display: none; }
   .section-header .name { display: none; }
   .section-header .tag { display: inline; }
   .section-header .badge { display: none; }
@@ -84,7 +97,10 @@ button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; bor
   .toolbar { flex-direction: column; align-items: center; }
   .tool[data-action="settings"] { display: none; }
   .menu [data-action="settings"] { display: block; }
-  .menu { left: 100%; bottom: 6px; }
+  /* Menus stay inside the rail: a page can't draw outside its own width, so they fill it and the labels wrap. */
+  .menu { left: 2px; right: 2px; padding: 2px; font-size: 11px; }
+  .group-menu { left: 2px; right: 2px; padding: 2px; font-size: 11px; }
+  .menu button { padding: 6px 2px; text-align: center; overflow-wrap: anywhere; }
   .drop-before { box-shadow: 0 -3px 0 var(--focus); }
   .drop-after { box-shadow: 0 3px 0 var(--focus); }
 }

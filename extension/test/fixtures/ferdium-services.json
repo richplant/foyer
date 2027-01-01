@@ -1,0 +1,7 @@
+[
+  { "id": "svc-1", "name": "Acme Teams", "recipeId": "msteams", "order": 0, "isMuted": false, "isNotificationEnabled": true, "workspaces": ["ws-1"] },
+  { "id": "svc-2", "name": "Acme Slack", "recipeId": "slack", "team": "acme", "order": 1, "isMuted": true, "isNotificationEnabled": true, "workspaces": ["ws-1"] },
+  { "id": "svc-3", "name": "Globex Mail", "recipeId": "office365-owa", "customUrl": "https://outlook.office.com/mail/", "order": 2, "workspaces": ["ws-2"] },
+  { "id": "svc-4", "name": "Personal Chat", "recipeId": "whatsapp", "order": 3, "workspaces": [] },
+  { "id": "svc-5", "name": "Odd One", "recipeId": "some-unknown-recipe", "order": 4, "workspaces": [] }
+]

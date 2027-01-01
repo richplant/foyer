@@ -1,0 +1,4 @@
+[
+  { "id": "ws-1", "name": "Acme", "order": 0, "services": ["svc-1", "svc-2", "missing-svc"], "userId": 1 },
+  { "id": "ws-2", "name": "Globex", "order": 1, "services": ["svc-3"], "userId": 1 }
+]

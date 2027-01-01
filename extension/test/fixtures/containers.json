@@ -1,0 +1,4 @@
+{ "version": 5, "lastUserContextId": 11, "identities": [
+  { "userContextId": 10, "public": true, "icon": "circle", "color": "blue", "name": "Acme · Chat" },
+  { "userContextId": 11, "public": true, "icon": "circle", "color": "green", "name": "Globex · Mail" }
+] }

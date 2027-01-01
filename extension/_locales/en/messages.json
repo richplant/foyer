@@ -261,5 +261,44 @@
   },
   "finish": {
     "message": "Finish"
+  },
+  "importFerdiumAccount": {
+    "message": "Ferdium or Ferdi account"
+  },
+  "importFerdiumFile": {
+    "message": "Ferdium or Ferdi export file"
+  },
+  "importZen": {
+    "message": "Zen Browser pinned tabs"
+  },
+  "importBookmarks": {
+    "message": "Bookmarks file (HTML)"
+  },
+  "importFoyer": {
+    "message": "Foyer export (replaces your setup)"
+  },
+  "importServer": {
+    "message": "Server"
+  },
+  "importEmail": {
+    "message": "Email"
+  },
+  "importPassword": {
+    "message": "Password"
+  },
+  "importFile": {
+    "message": "File"
+  },
+  "importZenSessions": {
+    "message": "zen-sessions.jsonlz4 from your Zen profile folder"
+  },
+  "importZenContainers": {
+    "message": "containers.json (optional)"
+  },
+  "confirmRestore": {
+    "message": "Replace your whole Foyer setup with this export? Services not in the export are removed from this device too."
+  },
+  "franzNote": {
+    "message": "Moving from Franz? Import into Ferdium first, then import your Ferdium account here."
   }
 }

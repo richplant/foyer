@@ -23,6 +23,7 @@ let openEditor = null;
 let frStep = 0;
 let frAutostart = false;
 let frStart = 'empty';
+let importStatus = ''; // kept across redraws, so warnings stay readable
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -204,18 +205,19 @@ function workspaceCard(ws, showHeader) {
 }
 
 function importCard() {
-  const status = el('p', { className: 'hint', 'aria-live': 'polite' });
+  const status = el('p', { className: 'hint', 'aria-live': 'polite' }, importStatus);
+  const say = (text) => { importStatus = text; status.textContent = text; };
   if (IMPORT_SOURCES.length === 0) return null;
   const source = el('select', { 'aria-label': t('importFrom') }, ...IMPORT_SOURCES.map((s) => el('option', { value: s.id }, t(s.labelKey))));
   const fields = el('div', { className: 'row' });
   const drawFields = () => {
     const src = IMPORT_SOURCES.find((s) => s.id === source.value);
     fields.replaceChildren(...src.fields.map((f) => el('label', {}, t(f.labelKey),
-      el('input', { type: f.kind === 'file' ? 'file' : f.kind, name: f.name, accept: f.accept, autocomplete: f.kind === 'password' ? 'current-password' : 'off' }))));
+      el('input', { type: f.kind === 'file' ? 'file' : f.kind, name: f.name, accept: f.accept, placeholder: f.placeholder, autocomplete: f.kind === 'password' ? 'current-password' : 'off' }))));
   };
   source.addEventListener('change', drawFields);
   drawFields();
-  return el('section', { className: 'card' }, el('h2', {}, t('import')), el('p', { className: 'hint' }, t('importHint')),
+  return el('section', { className: 'card' }, el('h2', {}, t('import')), el('p', { className: 'hint' }, t('importHint')), el('p', { className: 'hint' }, t('franzNote')),
     el('form', {
       onsubmit: async (e) => {
         e.preventDefault();
@@ -225,19 +227,23 @@ function importCard() {
           const input = e.target.querySelector(`[name="${f.name}"]`);
           if (f.kind === 'file') {
             const file = input.files[0];
-            if (!file) { status.textContent = t('importNeedsFile'); return; }
+            if (!file) { if (f.optional) continue; say(t('importNeedsFile')); return; }
             values[f.name] = f.binary ? await file.arrayBuffer() : await file.text();
           } else values[f.name] = input.value;
         }
-        status.textContent = t('importing');
+        say(t('importing'));
         try {
           const result = await src.run(values);
-          const { mergeImport } = await import('../lib/imports/merge.js');
-          const merged = mergeImport(view.config, result);
-          await save(merged.config ?? merged, { ...view.icons, ...(result.icons ?? {}) });
-          status.textContent = [t('importDone'), ...(result.warnings ?? [])].join(' ');
+          if (result.replace) {
+            if (!window.confirm(t('confirmRestore'))) { say(''); return; }
+            await save(result.replace.config, result.replace.icons);
+          } else {
+            const { mergeImport } = await import('../lib/imports/merge.js');
+            await save(mergeImport(view.config, result));
+          }
+          say([t('importDone'), ...(result.warnings ?? [])].join(' '));
         } catch (err) {
-          status.textContent = t('importFailed', String(err.message ?? err));
+          say(t('importFailed', String(err.message ?? err)));
         } finally {
           for (const input of e.target.querySelectorAll('input[type=password]')) input.value = '';
         }

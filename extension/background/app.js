@@ -60,7 +60,7 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
   }
 
   function publish() {
-    native.send({ type: 'state', tray: totals().tray, workspaceCount: state.config.workspaces.length });
+    native.send({ type: 'state', tray: totals().tray, workspaceCount: state.config.workspaces.length, notificationsEnabled: state.config.global.notificationsEnabled });
     broadcast({ type: 'changed' });
   }
 

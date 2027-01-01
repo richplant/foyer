@@ -107,6 +107,7 @@ test('unread from tab 12 updates only the service owning tab 12', async () => {
   const state = b._.hostInbox().filter((m) => m.type === 'state').at(-1);
   assert.equal(state.tray.count, 4);
   assert.equal(state.workspaceCount, 2);
+  assert.equal(state.notificationsEnabled, true);
 });
 
 test('the first signal after a load sets a baseline, later rises notify', async () => {

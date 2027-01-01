@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSiteIcons, MAX_ICON_BYTES } from '../background/siteicons.js';
+import { createSiteIcons, shrinkImage, MAX_ICON_BYTES, STORED_PX } from '../background/siteicons.js';
 
 function storage() {
   const data = {};
@@ -144,4 +144,54 @@ test('icons are shrunk before they are kept', async () => {
   await icons.captureFromPage('svc1', [{ href: 'https://a.example/t.png', size: 180 }], 'a.example');
   assert.equal(shrunk.length, 1);
   assert.equal(icons.all().svc1, 'data:image/png;base64,c21hbGw=');
+});
+
+test('a list whose icons are missing or not images is settled; only network errors and 5xx are retried', async () => {
+  const calls = [];
+  const f = async (url) => {
+    calls.push(url);
+    if (url.endsWith('404.png')) return { ok: false, status: 404, headers: { get: () => 'text/html' }, arrayBuffer: async () => png.buffer };
+    if (url.endsWith('503.png')) return { ok: false, status: 503, headers: { get: () => 'text/html' }, arrayBuffer: async () => png.buffer };
+    return { ok: true, status: 200, headers: { get: () => 'text/html' }, arrayBuffer: async () => png.buffer };
+  };
+  const icons = createSiteIcons({ storage: storage() }, { fetch: f, log: () => {} });
+  await icons.load();
+  const lasting = [{ href: 'https://a.example/404.png', size: 180 }, { href: 'https://a.example/page.png', size: 32 }];
+  await icons.captureFromPage('svc1', lasting, 'a.example');
+  await icons.captureFromPage('svc1', lasting, 'a.example');
+  assert.equal(calls.length, 2, 'not fetched again');
+  const passing = [{ href: 'https://a.example/503.png', size: 180 }];
+  await icons.captureFromPage('svc2', passing, 'a.example');
+  await icons.captureFromPage('svc2', passing, 'a.example');
+  assert.equal(calls.length, 4, 'a 5xx is tried again');
+});
+
+function withCanvas(width, height, { fail = false } = {}) {
+  const saved = { OffscreenCanvas: globalThis.OffscreenCanvas, createImageBitmap: globalThis.createImageBitmap, fetch: globalThis.fetch };
+  const drawn = [];
+  globalThis.fetch = async () => ({ blob: async () => 'blob' });
+  globalThis.createImageBitmap = async () => { if (fail) throw new Error('cannot decode'); return { width, height }; };
+  globalThis.OffscreenCanvas = class {
+    constructor(w, h) { this.width = w; this.height = h; }
+    getContext() { return { drawImage: (_, x, y, w, h) => drawn.push([w, h]) }; }
+    async convertToBlob() { return { arrayBuffer: async () => new Uint8Array([7, 7]).buffer }; }
+  };
+  return { drawn, restore: () => Object.assign(globalThis, saved) };
+}
+
+test('shrinkImage scales a large icon to fit the stored size, keeping its shape', async () => {
+  const c = withCanvas(360, 180);
+  try {
+    assert.equal(await shrinkImage('data:image/png;base64,AA=='), 'data:image/png;base64,Bwc=');
+    assert.deepEqual(c.drawn, [[STORED_PX, STORED_PX / 2]]);
+  } finally { c.restore(); }
+});
+
+test('shrinkImage keeps a small icon, and one it cannot decode, as it is', async () => {
+  const small = withCanvas(64, 64);
+  try { assert.equal(await shrinkImage('data:image/png;base64,AA=='), 'data:image/png;base64,AA=='); } finally { small.restore(); }
+  const broken = withCanvas(0, 0, { fail: true });
+  const logged = [];
+  try { assert.equal(await shrinkImage('data:image/svg+xml;base64,AA==', (...a) => logged.push(a)), 'data:image/svg+xml;base64,AA=='); } finally { broken.restore(); }
+  assert.equal(logged.length, 1, 'a failure is logged');
 });

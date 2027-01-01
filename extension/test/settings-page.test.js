@@ -10,10 +10,10 @@ import { JSDOM } from 'jsdom';
 import { createEmptyConfig, createLocalState } from '../lib/config.js';
 
 const html = readFileSync(new URL('../settings/settings.html', import.meta.url), 'utf8').replace(/<script[^>]*><\/script>/g, '');
-let listener;
 const messages = JSON.parse(readFileSync(new URL('../_locales/en/messages.json', import.meta.url), 'utf8'));
 
-test('the icon size slider shows this computer\'s size and saves a new one locally', async () => {
+// One test: settings.js loads once per process, so every check shares one page.
+test('the icon size slider saves locally, and controls keep keyboard focus across redraws', async () => {
   const config = createEmptyConfig();
   const local = { ...createLocalState(config), iconSize: 40 };
   const dom = new JSDOM(html, { url: 'moz-extension://foyer/settings/settings.html', pretendToBeVisual: true });
@@ -21,6 +21,7 @@ test('the icon size slider shows this computer\'s size and saves a new one local
   globalThis.document = dom.window.document;
   globalThis.location = dom.window.location;
   const sent = [];
+  let listener;
   globalThis.browser = {
     i18n: { getMessage: (k, subs) => {
       // Like Firefox: named $PLACEHOLDERS$ resolve through their content ($1, $2…).
@@ -52,9 +53,8 @@ test('the icon size slider shows this computer\'s size and saves a new one local
   await listener({ type: 'changed' });
   for (let i = 0; i < 10; i += 1) await new Promise((r) => setImmediate(r));
   assert.equal(document.activeElement?.id, 'iconSize');
-});
 
-test('a checkbox keeps keyboard focus when the page redraws', async () => {
+  // A checkbox (no id) keeps focus too, found by its place among the controls.
   const before = document.querySelectorAll('input[type=checkbox]');
   assert.ok(before.length > 0);
   const box = before[before.length - 1];

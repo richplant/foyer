@@ -368,10 +368,13 @@ async function refresh() {
   const controls = () => [...root.querySelectorAll('input, select, textarea, button, a[href]')];
   const inside = active && root.contains(active) && active !== root;
   const focusedId = inside ? active.id : '';
+  const count = controls().length;
   const index = inside ? controls().indexOf(active) : -1;
   draw();
-  const target = (focusedId && document.getElementById(focusedId)) || (index >= 0 ? controls()[index] : null);
-  target?.focus();
+  // By place only when the page has the same controls as before; otherwise it could be a different one.
+  const byPlace = index >= 0 && controls().length === count ? controls()[index] : null;
+  const target = (focusedId && document.getElementById(focusedId)) || byPlace;
+  target?.focus({ preventScroll: true });
 }
 
 browser.runtime.onMessage.addListener((m) => { if (m?.type === 'changed') refresh(); });

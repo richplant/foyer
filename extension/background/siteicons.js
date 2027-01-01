@@ -31,7 +31,7 @@ function toBase64(bytes) {
  * unchanged when it is already small enough or cannot be decoded here (some
  * SVGs), or where there is no OffscreenCanvas (tests).
  */
-async function shrinkImage(dataUrl) {
+export async function shrinkImage(dataUrl, log = console.warn) {
   if (typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') return dataUrl;
   try {
     const bitmap = await createImageBitmap(await (await fetch(dataUrl)).blob());
@@ -43,7 +43,8 @@ async function shrinkImage(dataUrl) {
     ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     const png = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer());
     return `data:image/png;base64,${toBase64(png)}`;
-  } catch {
+  } catch (e) {
+    log('foyer: site icon kept at full size', e);
     return dataUrl;
   }
 }
@@ -53,7 +54,7 @@ async function shrinkImage(dataUrl) {
  * @param opts.fetch  fetch(url, init); called without credentials
  * @param opts.shrink  (dataUrl) => Promise<dataUrl>, to make a stored icon smaller
  */
-export function createSiteIcons(browser, { fetch = globalThis.fetch, shrink = shrinkImage, log = console.warn } = {}) {
+export function createSiteIcons(browser, { fetch = globalThis.fetch, log = console.warn, shrink = (d) => shrinkImage(d, log) } = {}) {
   // serviceId -> { from: the address it came from, size: its declared size (0 unknown), site, data: a data: URL }
   let icons = {};
   // serviceId -> the last candidate list settled, so a page load with the same icons fetches nothing
@@ -65,6 +66,11 @@ export function createSiteIcons(browser, { fetch = globalThis.fetch, shrink = sh
 
   const save = () => browser.storage.local.set({ [KEY]: icons });
 
+  /**
+   * Reads an icon. Resolves { data } on success, { retry: true } when it
+   * might work later (a network error or a 5xx), and {} when it won't (a
+   * 4xx, not an image, too large).
+   */
   async function read(url) {
     let data = null;
     if (url.startsWith('data:')) {
@@ -72,6 +78,7 @@ export function createSiteIcons(browser, { fetch = globalThis.fetch, shrink = sh
     } else if (/^https?:\/\//i.test(url)) {
       try {
         const res = await fetch(url, { credentials: 'omit', cache: 'force-cache' });
+        if (res.status >= 500) return { retry: true };
         const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
         if (res.ok && type.startsWith('image/')) {
           const bytes = new Uint8Array(await res.arrayBuffer());
@@ -79,9 +86,10 @@ export function createSiteIcons(browser, { fetch = globalThis.fetch, shrink = sh
         }
       } catch (e) {
         log('foyer: site icon not fetched', url, e);
+        return { retry: true };
       }
     }
-    return data ? shrink(data) : null;
+    return data ? { data: await shrink(data) } : {};
   }
 
   async function keep(serviceId, from, size, site, data) {
@@ -98,7 +106,7 @@ export function createSiteIcons(browser, { fetch = globalThis.fetch, shrink = sh
     if (!serviceId || !url) return false;
     const had = icons[serviceId];
     if (had && had.site === site && (had.from === url || (had.size ?? 0) >= SHARP)) return false;
-    const data = await read(url);
+    const { data } = await read(url);
     return data ? keep(serviceId, url, 0, site, data) : false;
   }
 
@@ -115,18 +123,18 @@ export function createSiteIcons(browser, { fetch = globalThis.fetch, shrink = sh
     const key = JSON.stringify([site, list]);
     if (tried.get(serviceId) === key) return false;
     const had = icons[serviceId]?.site === site ? icons[serviceId] : null;
-    let failed = false;
+    let retry = false;
     for (const c of list) {
       if (had && (c.href === had.from || c.size < (had.size ?? 0))) break; // nothing better than what is kept
-      const data = await read(c.href);
-      if (data) {
+      const result = await read(c.href);
+      if (result.data) {
         tried.set(serviceId, key);
-        return keep(serviceId, c.href, c.size, site, data);
+        return keep(serviceId, c.href, c.size, site, result.data);
       }
-      failed = true;
+      retry ||= Boolean(result.retry);
     }
-    // Settled only if nothing failed: a failed fetch is tried again on the next page load.
-    if (!failed) tried.set(serviceId, key);
+    // Settled unless a fetch might work later (network error, 5xx): then it is tried again on the next page load.
+    if (!retry) tried.set(serviceId, key);
     return false;
   }
 

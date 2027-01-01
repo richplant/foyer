@@ -8,7 +8,7 @@
  * background says something changed.
  */
 import {
-  addWorkspace, addSection, addService, updateEntity, removeEntity, moveSection, moveService, newId, validateConfig,
+  addWorkspace, addSection, addService, updateEntity, removeEntity, moveSection, moveService, newId, validateConfig, iconSize, ICON_SIZE,
 } from '../lib/config.js';
 import { el } from '../lib/dom.js';
 import { tileColour } from '../lib/tiles.js';
@@ -58,8 +58,20 @@ function toggles(kind, entity) {
   ];
 }
 
+/** The sidebar's icon size: a slider, saved on this computer only. */
+function iconSizeControl() {
+  const size = iconSize(view.local);
+  const value = el('output', { name: 'iconSizeValue', for: 'iconSize' }, t('iconSizeValue', [String(size)]));
+  const slider = el('input', {
+    type: 'range', id: 'iconSize', name: 'iconSize', min: String(ICON_SIZE.min), max: String(ICON_SIZE.max), step: String(ICON_SIZE.step), value: String(size),
+    oninput: (e) => { value.textContent = t('iconSizeValue', [e.target.value]); },
+    onchange: (e) => send({ type: 'setLocal', patch: { iconSize: iconSize({ iconSize: e.target.value }) } }),
+  });
+  return el('label', { className: 'icon-size' }, t('iconSize'), ' ', slider, ' ', value);
+}
+
 function tile(service) {
-  const src = service.iconRef ? view.icons[service.iconRef] : null;
+  const src = (service.iconRef ? view.icons[service.iconRef] : null) ?? view.siteIcons?.[service.id] ?? null;
   return el('span', { className: 'tile', style: src ? null : { backgroundColor: tileColour(service.type) } }, src ? el('img', { src, alt: '' }) : getRule(service.type).name.slice(0, 1));
 }
 
@@ -271,7 +283,8 @@ function generalCard() {
     el('div', { className: 'row' },
       el('label', {}, el('input', { type: 'checkbox', checked: view.config.global.muted, onchange: (e) => save({ ...view.config, global: { ...view.config.global, muted: e.target.checked } }) }), t('muteEverything')),
       el('label', {}, el('input', { type: 'checkbox', checked: view.config.global.notificationsEnabled, onchange: (e) => save({ ...view.config, global: { ...view.config.global, notificationsEnabled: e.target.checked } }) }), t('notifications')),
-      el('label', {}, el('input', { type: 'checkbox', checked: view.autostart, onchange: (e) => send({ type: 'setAutostart', enabled: e.target.checked }) }), t('startAtLogin'))),
+      el('label', {}, el('input', { type: 'checkbox', checked: view.autostart, onchange: (e) => send({ type: 'setAutostart', enabled: e.target.checked }) }), t('startAtLogin')),
+      iconSizeControl()),
     el('div', { className: 'row' },
       el('button', {
         type: 'button',

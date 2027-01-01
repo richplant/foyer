@@ -8,7 +8,7 @@
  * Rail or grid is decided by CSS container queries, not here: both the
  * section name and its tag are always present.
  */
-import { workspacesVisible } from '../lib/config.js';
+import { workspacesVisible, iconSize } from '../lib/config.js';
 import { getRule, STALE_AFTER_MS } from '../lib/unread.js';
 import { el } from '../lib/dom.js';
 import { tileColour } from '../lib/tiles.js';
@@ -48,9 +48,10 @@ function unreadLabel(t, name, total) {
   return parts.join(', ');
 }
 
-function serviceButton(t, service, total, active, icons) {
+function serviceButton(t, service, total, active, icons, siteIcons = {}) {
   const rule = getRule(service.type);
-  const src = service.iconRef ? icons[service.iconRef] : null;
+  // A custom icon first, then the site's own favicon, then a letter tile.
+  const src = (service.iconRef ? icons[service.iconRef] : null) ?? siteIcons[service.id] ?? null;
   const face = src
     ? el('img', { src, alt: '', draggable: 'false' })
     : el('span', { className: 'tile', style: { backgroundColor: tileColour(rule.type) } }, (rule.name || service.name || '?').slice(0, 1).toUpperCase());
@@ -81,9 +82,10 @@ function toolbar(t) {
     menu);
 }
 
-export function render(root, config, local, totals, activeServiceId, { icons = {}, t = english } = {}) {
+export function render(root, config, local, totals, activeServiceId, { icons = {}, siteIcons = {}, t = english } = {}) {
   const workspaceId = config.workspaces.some((w) => w.id === local.currentWorkspaceId) ? local.currentWorkspaceId : [...config.workspaces].sort(byOrder)[0].id;
   const view = { ...local, currentWorkspaceId: workspaceId };
+  root.style.setProperty('--tile', `${iconSize(local)}px`);
   const parts = [];
   if (workspacesVisible(config)) parts.push(workspaceSwitcher(t, config, view, totals));
 
@@ -96,7 +98,7 @@ export function render(root, config, local, totals, activeServiceId, { icons = {
     }, el('span', { className: 'name' }, section.name), el('span', { className: 'tag', style: { backgroundColor: section.colour } }, section.tag || section.name.slice(0, 3)), badge(t, totals.section[section.id]));
     const body = collapsed ? null : el('div', { className: 'services' }, ...config.services
       .filter((s) => s.sectionId === section.id).sort(byOrder)
-      .map((s) => serviceButton(t, s, totals.service[s.id], s.id === activeServiceId, icons)));
+      .map((s) => serviceButton(t, s, totals.service[s.id], s.id === activeServiceId, icons, siteIcons)));
     return el('section', { className: `section${collapsed ? ' collapsed' : ''}`, dataset: { sectionId: section.id }, style: { borderColor: section.colour } }, header, body);
   });
 

@@ -189,3 +189,19 @@ test('section headers and workspace chips name their unread totals, and the curr
   assert.equal(chip.getAttribute('aria-current'), 'true');
   assert.equal(root.querySelector(`.ws[data-workspace-id="${home.id}"]`).getAttribute('aria-current'), null);
 });
+
+test('a service shows its site icon when it has no custom icon; a custom icon wins', () => {
+  const { c: c0, ids, unread } = fixture();
+  const c = updateEntity(c0, 'service', ids.o, { iconRef: 'custom1' });
+  const root = draw(c, unread, {}, null, { siteIcons: { [ids.t]: 'data:image/png;base64,AA==', [ids.o]: 'data:image/png;base64,AQ==' }, icons: { custom1: 'data:image/png;base64,Ag==' } });
+  assert.equal(root.querySelector(`[data-service-id="${ids.t}"] img`).getAttribute('src'), 'data:image/png;base64,AA==');
+  assert.equal(root.querySelector(`[data-service-id="${ids.o}"] img`).getAttribute('src'), 'data:image/png;base64,Ag==');
+  assert.ok(root.querySelector(`[data-service-id="${ids.s}"] .tile`), 'no icon yet: the letter tile');
+});
+
+test('tiles take this computer\'s icon size', () => {
+  const { c, unread } = fixture();
+  assert.equal(draw(c, unread).style.getPropertyValue('--tile'), '34px');
+  assert.equal(draw(c, unread, { iconSize: 48 }).style.getPropertyValue('--tile'), '48px');
+  assert.equal(draw(c, unread, { iconSize: 999 }).style.getPropertyValue('--tile'), '56px');
+});

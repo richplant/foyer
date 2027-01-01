@@ -38,8 +38,19 @@ export function createEmptyConfig() {
   };
 }
 
+/** Sidebar icon size, per computer (local state, not synced). */
+export const ICON_SIZE = { min: 24, max: 56, step: 2, default: 34 };
+
+/** The local state's icon size, brought into range and onto a 2 px step. */
+export function iconSize(local) {
+  const n = Number(local?.iconSize);
+  if (!Number.isFinite(n)) return ICON_SIZE.default;
+  const stepped = Math.round(n / ICON_SIZE.step) * ICON_SIZE.step;
+  return Math.min(ICON_SIZE.max, Math.max(ICON_SIZE.min, stepped));
+}
+
 export function createLocalState(config) {
-  return { sidebarWidth: 64, collapsed: {}, currentWorkspaceId: config.workspaces[0]?.id ?? null, lastServiceByWorkspace: {} };
+  return { sidebarWidth: 64, collapsed: {}, currentWorkspaceId: config.workspaces[0]?.id ?? null, lastServiceByWorkspace: {}, iconSize: ICON_SIZE.default };
 }
 
 export function workspacesVisible(config) {

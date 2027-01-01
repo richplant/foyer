@@ -15,10 +15,12 @@ import { reconcile } from './tabs.js';
 import { createNavigation } from './navigation.js';
 import { createWindowControl } from './window.js';
 import { createNative } from './native.js';
+import { createSiteIcons } from './siteicons.js';
 
 const STALE_ALARM = 'foyer-stale';
 
-export function createApp(browser, { timers = globalThis, now = () => Date.now(), log = console.warn } = {}) {
+export function createApp(browser, { timers = globalThis, now = () => Date.now(), log = console.warn, fetch = globalThis.fetch?.bind(globalThis) } = {}) {
+  const siteIcons = createSiteIcons(browser, { fetch, log });
   const state = {
     config: null, icons: {}, items: {}, local: null, mapping: {}, complete: false, rejected: false,
     // Starts at a random point, so a page's revision from an earlier background run never matches.
@@ -93,6 +95,7 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
       state.complete = !loaded.partial;
     }
     await reconcileNow();
+    if (state.config && !state.rejected && state.complete) await siteIcons.prune(state.config.services.map((x) => x.id));
   }
 
   /**
@@ -239,11 +242,17 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
       return { mode: rule.mode, dom: rule.dom ?? null };
     }
     if (msg?.type === 'unread' && fromPage) return onUnreadSignal(sender.tab.id, msg.signals);
+    if (msg?.type === 'iconCandidates' && fromPage) {
+      await ready;
+      const id = serviceIdForTab(sender.tab?.id);
+      if (id) enqueue(async () => { if (await siteIcons.captureFromPage(id, msg.candidates)) broadcast({ type: 'changed' }); });
+      return null;
+    }
     if (fromPage) throw new Error('not-allowed');
     await ready;
     switch (msg?.type) {
       case 'getState':
-        return { autostart: Boolean((await browser.storage.local.get('autostart')).autostart), activeServiceId: await activeServiceId(), config: state.config, icons: state.icons, local: state.local, totals: totals(), workspacesVisible: workspacesVisible(state.config), trayAvailable: state.trayAvailable, revision: state.revision };
+        return { autostart: Boolean((await browser.storage.local.get('autostart')).autostart), activeServiceId: await activeServiceId(), config: state.config, icons: state.icons, local: state.local, totals: totals(), workspacesVisible: workspacesVisible(state.config), trayAvailable: state.trayAvailable, revision: state.revision, siteIcons: siteIcons.all() };
       case 'switchTo': return switchTo(msg.serviceId);
       case 'saveConfig': return saveConfig(msg.config, msg.icons ?? state.icons, { baseRevision: msg.baseRevision });
       case 'setLocal': return setLocal(msg.patch ?? {});
@@ -278,6 +287,10 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     browser.tabs.onActivated.addListener(() => broadcast({ type: 'changed' }));
     browser.tabs.onUpdated.addListener((tabId, change) => {
       if (change?.status === 'loading') { const id = serviceIdForTab(tabId); if (id) state.baselined.delete(id); }
+      if (change?.favIconUrl) {
+        const id = serviceIdForTab(tabId);
+        if (id) enqueue(async () => { if (await siteIcons.capture(id, change.favIconUrl)) broadcast({ type: 'changed' }); });
+      }
     });
     browser.alarms.onAlarm.addListener((a) => { if (a.name === STALE_ALARM) enqueue(checkStale); });
     onChanged(browser, () => enqueue(reload));
@@ -286,6 +299,7 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     enqueue(async () => {
       try {
         await navigation.init();
+        await siteIcons.load();
         const { local } = await browser.storage.local.get('local');
         state.local = local ?? null;
         await reload();

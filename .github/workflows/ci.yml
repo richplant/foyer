@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Started by the Flatpak updates workflow on its own pull requests, which
+  # don't trigger CI by themselves.
+  workflow_dispatch:
 
 permissions:
   contents: read

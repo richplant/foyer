@@ -26,11 +26,44 @@
 #home-button,
 #nav-bar toolbarspring { display: none !important; }
 
-/* The strip that is left: extension buttons (#unified-extensions-button and
- * pinned extension buttons) and Firefox's menu (#PanelUI-menu-button, for
- * Sync and add-ons), pushed to the right and kept short. */
-#nav-bar { min-height: 0 !important; padding-block: 1px !important; }
-#nav-bar-customization-target { flex: 1 !important; justify-content: flex-end !important; }
+/* No toolbar over the page: the buttons that are left (the extensions
+ * button, pinned extension buttons and Firefox's menu, for Sync and add-ons)
+ * are docked in a row at the foot of the services sidebar, under the
+ * sidebar's own buttons and sized and spaced like them (28 px tiles, 6 px
+ * apart). The row follows the sidebar's width through anchor positioning;
+ * when the sidebar is an icon rail (under 64 px, the sidebar's own threshold)
+ * it hides and the sidebar takes the space back. With no sidebar to follow
+ * (closed, a pop-up window, or no anchor positioning) the row is 0 px wide
+ * and so hidden, rather than lying over the page. Pinned buttons that don't
+ * fit go into the toolbar's own overflow menu. */
+#sidebar-button,
+#fxa-toolbar-menu-button { display: none !important; }
+:root { --foyer-dock: 34px; --foyer-dock-bg: #1e1f24; --foyer-dock-fg: #9a9aa2; --foyer-dock-hover: #34363e; }
+@media (prefers-color-scheme: light) { :root { --foyer-dock-bg: #f4f4f6; --foyer-dock-fg: #5f6068; --foyer-dock-hover: #d5d6db; } }
+#sidebar-box {
+  anchor-name: --foyer-sidebar; container: foyer-sidebar / inline-size;
+  background: var(--foyer-dock-bg) !important;
+}
+@container foyer-sidebar (min-width: 64px) { #sidebar { margin-bottom: var(--foyer-dock) !important; } }
+#navigator-toolbox {
+  position: fixed !important; position-anchor: --foyer-sidebar; z-index: 10 !important;
+  left: 0; width: 0 !important; bottom: 0;
+  left: anchor(left, 0px); width: anchor-size(width, 0px) !important;
+  container: foyer-dock / inline-size;
+  border: 0 !important; background: transparent !important;
+}
+@container foyer-dock (max-width: 63px) { #nav-bar { display: none !important; } }
+#nav-bar {
+  min-height: var(--foyer-dock) !important; padding: 0 6px 6px !important; border: 0 !important;
+  background: transparent !important; box-shadow: none !important; color: var(--foyer-dock-fg) !important;
+  --toolbarbutton-outer-padding: 0px; --toolbarbutton-inner-padding: 6px;
+  --toolbarbutton-border-radius: 6px; --toolbarbutton-hover-background: var(--foyer-dock-hover);
+}
+/* Spread the two buttons evenly, as the sidebar spreads its own: auto
+ * margins, so the toolbar's empty helper elements take no share. */
+#nav-bar-customization-target,
+#PanelUI-button { flex: none !important; margin-inline: auto !important; }
+#sidebar-splitter { width: 1px !important; min-width: 1px !important; background: var(--foyer-dock-hover) !important; border: 0 !important; }
 
 /* Sidebar: no header with a close button, so the services can't be closed
  * away (#sidebar-panel-header in the current sidebar, #sidebar-header in the

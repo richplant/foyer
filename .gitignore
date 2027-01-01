@@ -1,0 +1,5 @@
+node_modules/
+web-ext-artifacts/
+.venv/
+__pycache__/
+*.egg-info/

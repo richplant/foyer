@@ -1,0 +1,17 @@
+{
+  "name": "foyer",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Foyer: your messaging and email services, grouped by client, built on Firefox",
+  "license": "MPL-2.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test extension/test/",
+    "lint": "web-ext lint --source-dir extension --self-hosted"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0",
+    "tldts": "^7.6.10",
+    "web-ext": "^10.10.0"
+  }
+}

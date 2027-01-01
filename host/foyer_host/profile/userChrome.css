@@ -33,8 +33,10 @@
 #nav-bar-customization-target { flex: 1 !important; justify-content: flex-end !important; }
 
 /* Sidebar: no header with a close button, so the services can't be closed
- * away, and no minimum width, so it can shrink to a rail (48 px is the
+ * away (#sidebar-panel-header in the current sidebar, #sidebar-header in the
+ * legacy one), and no minimum width, so it can shrink to a rail (48 px is the
  * smallest the spike of 2027-01-01 found useful). */
+#sidebar-panel-header,
 #sidebar-header { display: none !important; }
 #sidebar-box { min-width: 48px !important; }
 

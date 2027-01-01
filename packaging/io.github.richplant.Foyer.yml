@@ -1,0 +1,87 @@
+app-id: io.github.richplant.Foyer
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+command: foyer
+separate-locales: false
+
+finish-args:
+  - --socket=wayland
+  - --share=ipc
+  - --share=network
+  - --socket=pulseaudio
+  - --device=dri
+  # The camera goes through the camera portal over PipeWire (media.webrtc.camera.allow-pipewire).
+  - --filesystem=xdg-run/pipewire-0:ro
+  # The tray icon (registered under the unique bus name) and Foyer's own notifications.
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --talk-name=org.freedesktop.Notifications
+  # Firefox's native messaging manifests live in ~/.mozilla.
+  - --persist=.mozilla
+  - --env=MOZ_ENABLE_WAYLAND=1
+
+add-extensions:
+  org.freedesktop.Platform.ffmpeg-full:
+    directory: lib/ffmpeg
+    version: '25.08'
+    add-ld-path: .
+    no-autodownload: false
+    autodelete: false
+
+cleanup-commands:
+  - mkdir -p /app/lib/ffmpeg
+
+modules:
+  - name: poetry-core
+    buildsystem: simple
+    build-commands:
+      - pip3 install --verbose --exists-action=i --no-index --no-deps --no-build-isolation --prefix=${FLATPAK_DEST} .
+    cleanup:
+      - '*'
+    sources:
+      - type: archive
+        url: https://files.pythonhosted.org/packages/42/b5/50f1fda26c4fe5b1d6ce5cdf0391bdfa1ca12fdcb8ad68344d5cf678fc90/poetry_core-2.5.0.tar.gz
+        sha256: 81d04c9253b19d0604718268d781867c8f7b2128e5b25bbf1e84141eec6b89c4
+
+  - name: dbus-fast
+    buildsystem: simple
+    build-options:
+      env:
+        SKIP_CYTHON: '1'
+    build-commands:
+      - pip3 install --verbose --exists-action=i --no-index --no-deps --no-build-isolation --prefix=${FLATPAK_DEST} .
+    sources:
+      - type: archive
+        url: https://files.pythonhosted.org/packages/4c/5b/ce64b8788c10a8bd313c8638b28be5dccdd5c2daf14839f23aff37e0b39d/dbus_fast-5.2.0.tar.gz
+        sha256: a4a5dddc04b1ade5eb7650d791e2f6fb7c1334595593473914e78a2526ecddda
+
+  - name: foyer
+    buildsystem: simple
+    build-commands:
+      - pip3 install --verbose --exists-action=i --no-index --no-deps --no-build-isolation --prefix=${FLATPAK_DEST} ./host
+      - install -Dm644 host/foyer_host/profile/policies.json ${FLATPAK_DEST}/share/foyer/policies.json
+      - install -Dm755 packaging/apply_extra.sh ${FLATPAK_DEST}/bin/apply_extra
+      - install -Dm644 packaging/io.github.richplant.Foyer.desktop ${FLATPAK_DEST}/share/applications/io.github.richplant.Foyer.desktop
+      - install -Dm644 packaging/io.github.richplant.Foyer.metainfo.xml ${FLATPAK_DEST}/share/metainfo/io.github.richplant.Foyer.metainfo.xml
+      - install -Dm644 packaging/icons/io.github.richplant.Foyer.svg ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.richplant.Foyer.svg
+      - install -Dm644 packaging/icons/io.github.richplant.Foyer-128.png ${FLATPAK_DEST}/share/icons/hicolor/128x128/apps/io.github.richplant.Foyer.png
+      - install -Dm644 packaging/icons/io.github.richplant.Foyer-256.png ${FLATPAK_DEST}/share/icons/hicolor/256x256/apps/io.github.richplant.Foyer.png
+    sources:
+      - type: dir
+        path: ..
+        skip:
+          - node_modules
+          - host/.venv
+          - web-ext-artifacts
+      - type: extra-data
+        filename: firefox.tar.xz
+        only-arches:
+          - x86_64
+        url: https://ftp.mozilla.org/pub/firefox/releases/162.0.2/linux-x86_64/en-US/firefox-162.0.2.tar.xz
+        sha256: 3d49013a713e8b3d17782bfc691fc1990f8a29b95c6548b6916b9c7a15106a31
+        size: 93081132
+        x-checker-data:
+          type: json
+          url: https://product-details.mozilla.org/1.0/firefox_versions.json
+          version-query: .LATEST_FIREFOX_VERSION
+          url-query: '"https://ftp.mozilla.org/pub/firefox/releases/" + $version + "/linux-x86_64/en-US/firefox-" + $version + ".tar.xz"'

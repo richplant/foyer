@@ -12,6 +12,8 @@ def test_prepare_profile_copies_userchrome(tmp_path):
     profile = launcher.prepare_profile(tmp_path / "data", SHARE, home=tmp_path / "home", host_path="/app/bin/foyer-host")
     css = profile / "chrome" / "userChrome.css"
     assert css.exists() and "#sidebar-box" in css.read_text()
+    # Firefox 162's sidebar header (title and close button) is #sidebar-panel-header; #sidebar-header is the legacy one.
+    assert "#sidebar-panel-header" in css.read_text()
     css.write_text("old")
     launcher.prepare_profile(tmp_path / "data", SHARE, home=tmp_path / "home", host_path="/app/bin/foyer-host")
     assert css.read_text() != "old", "updates overwrite the copy"

@@ -6,19 +6,23 @@
 export const HOST_NAME = 'io.github.richplant.foyer';
 export const PROTOCOL_VERSION = 1;
 const DELAYS_S = [1, 2, 4, 8, 16, 30];
+/** A connection counts as healthy, resetting the back-off, once it has lasted this long. */
+const HEALTHY_AFTER_MS = 30_000;
 
-export function createNative(browser, { onMessage, timers = globalThis, log = console.warn }) {
+export function createNative(browser, { onMessage, timers = globalThis, log = console.warn, now = () => Date.now() }) {
   let port = null;
   let attempt = 0;
   let lastState = null;
 
   function connect() {
     const p = browser.runtime.connectNative(HOST_NAME);
+    const connectedAt = now();
     port = p;
-    p.onMessage.addListener((m) => { attempt = 0; onMessage(m); });
+    p.onMessage.addListener((m) => onMessage(m));
     p.onDisconnect.addListener((dp) => {
       if (port !== p) return;
       port = null;
+      if (now() - connectedAt >= HEALTHY_AFTER_MS) attempt = 0; // not on the first message: a host can answer, then crash
       log('foyer: host disconnected', dp?.error?.message ?? '');
       onMessage({ type: 'trayAvailable', available: false });
       const delay = DELAYS_S[Math.min(attempt, DELAYS_S.length - 1)];

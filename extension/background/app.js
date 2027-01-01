@@ -10,7 +10,7 @@
 import { validateConfig, createLocalState, workspacesVisible, createEmptyConfig } from '../lib/config.js';
 import { getRule, evaluate, isStale } from '../lib/unread.js';
 import { computeTotals, notificationsFor } from '../lib/totals.js';
-import { loadConfig, saveConfig as writeConfig, onChanged } from './sync.js';
+import { loadConfig, saveConfig as writeConfig, saveGlobal as writeGlobal, onChanged } from './sync.js';
 import { reconcile } from './tabs.js';
 import { createNavigation } from './navigation.js';
 import { createWindowControl } from './window.js';
@@ -20,7 +20,7 @@ const STALE_ALARM = 'foyer-stale';
 
 export function createApp(browser, { timers = globalThis, now = () => Date.now(), log = console.warn } = {}) {
   const state = {
-    config: null, icons: {}, items: {}, local: null, mapping: {}, complete: false,
+    config: null, icons: {}, items: {}, local: null, mapping: {}, complete: false, rejected: false,
     unread: {}, lastSignalAt: {}, baselined: new Set(), trayAvailable: null, startedAt: now(),
   };
   let queue = Promise.resolve();
@@ -79,8 +79,10 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
       // Never adopt an invalid config (another device, a damaged store): keep the last good one.
       log('foyer: synced config rejected', errors);
       state.complete = false;
+      state.rejected = true;
       if (!state.config) { state.config = createEmptyConfig(); state.icons = loaded.icons; }
     } else {
+      state.rejected = false;
       state.config = loaded.config;
       state.icons = loaded.icons;
       state.complete = !loaded.partial;
@@ -92,12 +94,13 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     return enqueue(async () => {
       const { ok, errors } = validateConfig(config);
       if (!ok) throw new Error(`invalid-config: ${errors.join('; ')}`);
-      state.items = await writeConfig(browser, state.items, config, icons);
+      // Writing over a synced config this version can't read would damage it for the device that wrote it.
+      if (state.rejected) throw new Error(browser.i18n.getMessage('syncConfigRejected') || 'sync-config-rejected');
+      state.items = await writeConfig(browser, state.items, config, icons, state.config);
       const kept = new Set(config.services.map((s) => s.id));
       const removed = (state.config?.services ?? []).filter((s) => !kept.has(s.id)).map((s) => s.id);
       state.config = config;
       state.icons = icons;
-      state.complete = true;
       await reconcileNow(removed);
     });
   }
@@ -108,15 +111,17 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     broadcast({ type: 'changed' });
   }
 
-  async function switchTo(serviceId) {
+  /** `queued`: the caller is itself a queued task, so it reconciles directly (enqueuing would wait on itself). */
+  async function switchTo(serviceId, { queued = false } = {}) {
     await ready;
     const service = serviceById(serviceId);
     if (!service) return;
-    if (!state.mapping[serviceId]) await enqueue(reconcileNow);
+    const reconcileFirst = () => (queued ? reconcileNow() : enqueue(reconcileNow));
+    if (!state.mapping[serviceId]) await reconcileFirst();
     try {
       await browser.tabs.update(state.mapping[serviceId].tabId, { active: true });
     } catch {
-      await enqueue(reconcileNow);
+      await reconcileFirst();
       await browser.tabs.update(state.mapping[serviceId].tabId, { active: true });
     }
     const section = state.config.sections.find((s) => s.id === service.sectionId);
@@ -167,7 +172,12 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
         const patch = {};
         if (typeof m.muted === 'boolean') patch.muted = m.muted;
         if (typeof m.notificationsEnabled === 'boolean') patch.notificationsEnabled = m.notificationsEnabled;
-        ready.then(() => saveConfig({ ...state.config, global: { ...state.config.global, ...patch } })).catch((e) => log('foyer: setGlobal failed', e));
+        ready.then(() => enqueue(async () => {
+          if (state.rejected) { log('foyer: setGlobal ignored while the synced config is rejected'); return; }
+          state.config = { ...state.config, global: { ...state.config.global, ...patch } };
+          state.items = await writeGlobal(browser, state.items, state.config);
+          publish();
+        })).catch((e) => log('foyer: setGlobal failed', e));
         break;
       }
       case 'quit':
@@ -187,7 +197,7 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     const services = sections.flatMap((sec) => config.services.filter((x) => x.sectionId === sec.id).sort(byOrder));
     const last = local.lastServiceByWorkspace?.[workspaceId];
     const target = services.find((x) => x.id === last) ?? services[0];
-    if (target) await switchTo(target.id);
+    if (target) await switchTo(target.id, { queued: true });
   }
 
   async function activeServiceId() {

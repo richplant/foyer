@@ -88,9 +88,16 @@ async def run(stdin, stdout, connect_bus=_connect_session_bus, env=None) -> None
     loop = asyncio.get_running_loop()
     lock = threading.Lock()
 
+    queue: asyncio.Queue = asyncio.Queue()
+
     def send(message: dict):
-        with lock:
-            write_message(stdout, message)
+        """Called from D-Bus callbacks too: a closed pipe means Firefox has gone, so stop instead of raising."""
+        try:
+            with lock:
+                write_message(stdout, message)
+        except (BrokenPipeError, ValueError, OSError) as e:
+            log.info("Firefox closed the connection: %s", e)
+            loop.call_soon_threadsafe(queue.put_nowait, None)
 
     firefox = env.get("FOYER_FIREFOX", "firefox")
     profile = env.get("FOYER_PROFILE", "")
@@ -146,8 +153,6 @@ async def run(stdin, stdout, connect_bus=_connect_session_bus, env=None) -> None
         tray_changed(await register(bus))
     else:
         send({"type": "trayAvailable", "available": False})
-
-    queue: asyncio.Queue = asyncio.Queue()
 
     def reader():
         try:

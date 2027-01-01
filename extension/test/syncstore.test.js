@@ -122,3 +122,7 @@ test('unpackItems reports a partial store when services or sections arrive befor
   const withoutWorkspace = { ...items }; delete withoutWorkspace[`ws:${c.workspaces[0].id}`];
   assert.equal(unpackItems(withoutWorkspace).partial, true);
 });
+
+test('a store with settings but no workspace is partial', () => {
+  assert.equal(unpackItems({ meta: { version: 1, global: { muted: true, notificationsEnabled: true } } }).partial, true);
+});

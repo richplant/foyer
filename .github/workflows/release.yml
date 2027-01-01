@@ -20,6 +20,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,21 +49,25 @@ jobs:
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
-      # Mozilla signs a version only once, so a re-run after a later failure reuses the signed file.
-      - name: Look for an existing release
+      # Mozilla signs a version only once. A re-run reuses the signed file: from the
+      # release if it got that far, or from this run's artifact saved right after signing.
+      - name: Look for an already signed file
         id: existing
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           if gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx foyer.xpi; then
-            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "signed=released" >> "$GITHUB_OUTPUT"
+          elif gh run download "$GITHUB_RUN_ID" --name signed-xpi --dir recovered 2>/dev/null && [ -f recovered/foyer.xpi ]; then
+            mv recovered/foyer.xpi foyer.xpi
+            echo "signed=recovered" >> "$GITHUB_OUTPUT"
           else
-            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "signed=no" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Sign with Mozilla (unlisted)
-        if: steps.existing.outputs.signed != 'true'
+        if: steps.existing.outputs.signed == 'no'
         env:
           WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
           WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
@@ -72,8 +77,17 @@ jobs:
           xpi=$(ls web-ext-artifacts/*.xpi | head -n 1)
           mv "$xpi" foyer.xpi
 
+      - name: Keep the signed file for a re-run
+        if: steps.existing.outputs.signed == 'no'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-xpi
+          path: foyer.xpi
+          retention-days: 90
+          if-no-files-found: error
+
       - name: Create or complete the GitHub release
-        if: steps.existing.outputs.signed != 'true'
+        if: steps.existing.outputs.signed != 'released'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}

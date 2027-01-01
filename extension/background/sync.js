@@ -21,14 +21,40 @@ export async function loadConfig(browser) {
   return { config, icons: { ...localIcons, ...icons }, items, fresh: false, partial };
 }
 
-/** Writes only what changed since `prevItems`; icons too big to sync stay in storage.local. Returns the new items. */
-export async function saveConfig(browser, prevItems, config, icons) {
+/** The sync keys for the entities (and referenced icons) in a config. */
+function keysOf(config) {
+  return new Set([
+    ...config.workspaces.map((w) => `ws:${w.id}`),
+    ...config.sections.map((s) => `sec:${s.id}`),
+    ...config.services.map((s) => `svc:${s.id}`),
+    ...config.services.filter((s) => s.iconRef).map((s) => `icon:${s.iconRef}`),
+  ]);
+}
+
+/**
+ * Writes only what changed since `prevItems`; icons too big to sync stay in
+ * storage.local. Returns the new items. Only keys of entities in `known` (the
+ * config the change was made from) may be removed: items this device hasn't
+ * seen yet, such as another device's services still arriving, are never deleted.
+ */
+export async function saveConfig(browser, prevItems, config, icons, known = config) {
   const { items, localOnlyIcons } = packConfig(config, icons);
-  const { set, remove } = diffItems(prevItems, items);
+  const removable = keysOf(known);
+  const diff = diffItems(prevItems, items);
+  const { set } = diff;
+  const remove = diff.remove.filter((k) => removable.has(k));
+  for (const k of Object.keys(prevItems)) if (!(k in items) && !removable.has(k)) items[k] = prevItems[k];
   if (Object.keys(set).length) await browser.storage.sync.set(set);
   if (remove.length) await browser.storage.sync.remove(remove);
   await browser.storage.local.set({ icons: Object.fromEntries(localOnlyIcons.map((ref) => [ref, icons[ref]])) });
   return items;
+}
+
+/** Writes only the global settings (the tray's mute and notification toggles). Returns the new items. */
+export async function saveGlobal(browser, prevItems, config) {
+  const meta = { version: config.version, global: config.global };
+  await browser.storage.sync.set({ meta });
+  return { ...prevItems, meta };
 }
 
 export function onChanged(browser, handler) {

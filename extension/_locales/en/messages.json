@@ -359,5 +359,8 @@
   },
   "importNeedsConsent": {
     "message": "Signing in to Ferdium sends your email and a hash of your password to the Ferdium server. Allow it to import from your account, or import an export file instead."
+  },
+  "syncConfigRejected": {
+    "message": "Your synced setup comes from a newer version of Foyer. Update Foyer on this computer before changing settings."
   }
 }

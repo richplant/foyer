@@ -77,7 +77,7 @@ export function unpackItems(items) {
   const secIds = new Set(secs.map((s) => s.id));
   const svcs = services.filter((s) => secIds.has(s.sectionId));
   // Partial: items that refer to ones not (yet) here, as while another device's changes arrive.
-  const partial = secs.length < sections.length || svcs.length < services.length || (!workspaces.length && sections.length > 0);
+  const partial = secs.length < sections.length || svcs.length < services.length || !workspaces.length;
   const config = {
     version: meta.version ?? CONFIG_VERSION,
     workspaces: ws,

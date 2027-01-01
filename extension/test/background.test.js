@@ -522,3 +522,76 @@ test('a failure during start-up still lets messages through', async () => {
   assert.notEqual(reply, 'hung');
   assert.ok(reply.config);
 });
+
+test('sync: a save while another device\'s items are still arriving never deletes them', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const app = await boot(b, config);
+  // The "Me" section vanishes for a moment (arriving out of order): its service D is unseen here.
+  const meKey = `sec:${config.sections.find((s) => s.name === 'Me').id}`;
+  await b.storage.sync.remove(meKey); await app.idle();
+  assert.equal(app.state.config.services.some((s) => s.id === ids.D), false);
+  const c = app.state.config;
+  await app.saveConfig(updateEntity(c, 'service', ids.A, { name: 'Renamed' }), app.state.icons); await app.idle();
+  const store = await b.storage.sync.get(null);
+  assert.ok(store[`svc:${ids.D}`], 'the unseen service stays in sync');
+  assert.equal(store[`svc:${ids.A}`].name, 'Renamed');
+});
+
+test('sync: nothing is written while the synced config is rejected (a newer device)', async () => {
+  const b = createFakeBrowser();
+  const { config } = fixture();
+  const app = await boot(b, config);
+  const { meta } = await b.storage.sync.get('meta');
+  await b.storage.sync.set({ meta: { ...meta, version: 99 } }); await app.idle();
+  const before = JSON.stringify(await b.storage.sync.get(null));
+  await assert.rejects(app.saveConfig(app.state.config, app.state.icons));
+  b._.fromHost({ type: 'setGlobal', muted: true }); await app.idle(); await b._.tick();
+  assert.equal(JSON.stringify(await b.storage.sync.get(null)), before);
+});
+
+test('sync: muting from the tray on a fresh device writes only the global settings', async () => {
+  const b = createFakeBrowser();
+  const app = await boot(b, null);
+  b._.fromHost({ type: 'setGlobal', muted: true }); await app.idle(); await b._.tick();
+  const store = await b.storage.sync.get(null);
+  assert.deepEqual(Object.keys(store), ['meta']);
+  assert.equal(store.meta.global.muted, true);
+  assert.equal(app.state.config.global.muted, true);
+});
+
+test('start-up does not deadlock when switching to the first service needs a reconcile', async () => {
+  const b = createFakeBrowser();
+  const { config } = fixture();
+  await b.storage.local.set({ firstRunDone: true });
+  await b.storage.sync.set(packConfig(config, {}).items);
+  const realUpdate = b.tabs.update.bind(b.tabs);
+  let failed = false;
+  b.tabs.update = async (id, props) => { if (props?.active && !failed) { failed = true; throw new Error('tab gone'); } return realUpdate(id, props); };
+  await b.tabs.create({ url: 'about:home', active: true });
+  const app = createApp(b, { timers: noTimers, log: () => {} });
+  app.start(); await app.ready;
+  const done = await Promise.race([app.idle().then(() => 'idle'), new Promise((r) => setTimeout(() => r('deadlock'), 1000))]);
+  assert.equal(done, 'idle');
+});
+
+test('native: a host that answers and then dies at once still backs off', () => {
+  const b = createFakeBrowser();
+  const delays = [];
+  let now = 0;
+  const timers = { setTimeout: (fn, ms) => { delays.push(ms); return 0; } };
+  const native = createNative(b, { onMessage: () => {}, timers, log: () => {}, now: () => now });
+  native.connect();
+  for (let i = 0; i < 4; i++) {
+    b._.ports.at(-1).onMessage.fire({ type: 'trayAvailable', available: true });
+    now += 500;
+    b._.ports.at(-1).onDisconnect.fire({});
+    native.connect();
+  }
+  assert.deepEqual(delays, [1000, 2000, 4000, 8000]);
+  // A connection that stayed up for a while starts the back-off again from 1 s.
+  b._.ports.at(-1).onMessage.fire({ type: 'trayAvailable', available: true });
+  now += 60_000;
+  b._.ports.at(-1).onDisconnect.fire({});
+  assert.equal(delays.at(-1), 1000);
+});

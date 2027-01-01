@@ -105,3 +105,15 @@ async def test_run_keeps_going_after_a_handler_fails(monkeypatch):
     stdin.seek(0)
     await asyncio.wait_for(run(stdin, io.BytesIO(), connect_bus=None), timeout=5)
     assert calls == ["https://example.org/", "https://example.net/"]
+
+
+class BrokenOut(io.BytesIO):
+    def write(self, b):
+        raise BrokenPipeError("Firefox went away")
+
+
+async def test_a_broken_pipe_to_firefox_ends_the_host_cleanly():
+    stdin = io.BytesIO()
+    write_message(stdin, {"type": "hello", "version": 1})
+    stdin.seek(0)
+    await asyncio.wait_for(run(stdin, BrokenOut(), connect_bus=None), timeout=5)

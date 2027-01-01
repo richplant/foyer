@@ -363,7 +363,15 @@ async function refresh() {
   // Don't redraw under the user's cursor while they are typing in a field.
   const active = document.activeElement;
   if (active && root.contains(active) && active.matches('input[type=text], input[type=url], input[type=password]')) return;
+  // Other controls (checkboxes, the icon size slider) are redrawn: keep keyboard focus on the same
+  // one, found by id, or else by its place among the page's controls.
+  const controls = () => [...root.querySelectorAll('input, select, textarea, button, a[href]')];
+  const inside = active && root.contains(active) && active !== root;
+  const focusedId = inside ? active.id : '';
+  const index = inside ? controls().indexOf(active) : -1;
   draw();
+  const target = (focusedId && document.getElementById(focusedId)) || (index >= 0 ? controls()[index] : null);
+  target?.focus();
 }
 
 browser.runtime.onMessage.addListener((m) => { if (m?.type === 'changed') refresh(); });

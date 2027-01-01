@@ -16,6 +16,7 @@ import { createNavigation } from './navigation.js';
 import { createWindowControl } from './window.js';
 import { createNative } from './native.js';
 import { createSiteIcons } from './siteicons.js';
+import { siteOf } from '../lib/links.js';
 
 const STALE_ALARM = 'foyer-stale';
 
@@ -43,6 +44,12 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
   }
 
   const serviceIdForTab = (tabId) => Object.keys(state.mapping).find((id) => state.mapping[id].tabId === tabId);
+  /** The service's site, if `pageUrl` is on it (so a sign-in page on another site gives no icon); otherwise null. */
+  const serviceSite = (serviceId, pageUrl) => {
+    const service = serviceId && serviceById(serviceId);
+    const site = service && siteOf(service.url);
+    return site && siteOf(pageUrl ?? '') === site ? site : null;
+  };
   const serviceById = (id) => state.config?.services.find((s) => s.id === id);
   const serviceForCookieStore = (cookieStoreId) => {
     const id = Object.keys(state.mapping).find((k) => state.mapping[k].cookieStoreId === cookieStoreId);
@@ -95,7 +102,7 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
       state.complete = !loaded.partial;
     }
     await reconcileNow();
-    if (state.config && !state.rejected && state.complete) await siteIcons.prune(state.config.services.map((x) => x.id));
+    if (state.config && !state.rejected && state.complete) await siteIcons.prune(Object.fromEntries(state.config.services.map((x) => [x.id, siteOf(x.url)])));
   }
 
   /**
@@ -245,7 +252,8 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     if (msg?.type === 'iconCandidates' && fromPage) {
       await ready;
       const id = serviceIdForTab(sender.tab?.id);
-      if (id) enqueue(async () => { if (await siteIcons.captureFromPage(id, msg.candidates)) broadcast({ type: 'changed' }); });
+      const site = serviceSite(id, sender.url);
+      if (site) enqueue(async () => { if (await siteIcons.captureFromPage(id, msg.candidates, site)) broadcast({ type: 'changed' }); });
       return null;
     }
     if (fromPage) throw new Error('not-allowed');
@@ -285,11 +293,12 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
       if (!info?.isWindowClosing && serviceIdForTab(tabId)) enqueue(reconcileNow);
     });
     browser.tabs.onActivated.addListener(() => broadcast({ type: 'changed' }));
-    browser.tabs.onUpdated.addListener((tabId, change) => {
+    browser.tabs.onUpdated.addListener((tabId, change, tab) => {
       if (change?.status === 'loading') { const id = serviceIdForTab(tabId); if (id) state.baselined.delete(id); }
       if (change?.favIconUrl) {
         const id = serviceIdForTab(tabId);
-        if (id) enqueue(async () => { if (await siteIcons.capture(id, change.favIconUrl)) broadcast({ type: 'changed' }); });
+        const site = serviceSite(id, tab?.url);
+        if (site) enqueue(async () => { if (await siteIcons.capture(id, change.favIconUrl, site)) broadcast({ type: 'changed' }); });
       }
     });
     browser.alarms.onAlarm.addListener((a) => { if (a.name === STALE_ALARM) enqueue(checkStale); });

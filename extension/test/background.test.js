@@ -673,9 +673,9 @@ test('a service tab\'s favicon becomes its site icon; other tabs are ignored', a
   const app = createApp(b, { timers: noTimers, log: () => {}, fetch });
   app.start(); await app.ready; await app.idle();
   const before = b._.sidebarMessages.length;
-  b.tabs.onUpdated.fire(tabOf(app, ids.A), { favIconUrl: 'https://a.example/favicon.png' });
+  b.tabs.onUpdated.fire(tabOf(app, ids.A), { favIconUrl: 'https://a.example/favicon.png' }, b._.tabs.find((t) => t.id === tabOf(app, ids.A)));
   const stray = b._.addTab({ url: 'https://elsewhere.example/' });
-  b.tabs.onUpdated.fire(stray.id, { favIconUrl: 'https://elsewhere.example/favicon.png' });
+  b.tabs.onUpdated.fire(stray.id, { favIconUrl: 'https://elsewhere.example/favicon.png' }, stray);
   await app.idle();
   const settings = b._.addTab({ url: b.runtime.getURL('settings/settings.html') });
   const st = await b.runtime.onMessage.fire({ type: 'getState' }, { tab: settings, url: settings.url, id: b.runtime.id })[0];
@@ -700,4 +700,20 @@ test('a service page\'s icon list is used; a page that is not a service is ignor
   await b.runtime.onMessage.fire({ type: 'iconCandidates', candidates: [{ href: 'https://elsewhere.example/x.png', size: 180 }] }, { tab: stray, url: stray.url, id: b.runtime.id })[0];
   await app.idle();
   assert.deepEqual(fetched, ['https://a.example/touch.png']);
+});
+
+test('icons from a page on another site than the service\'s (a sign-in page) are ignored', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  await b.storage.sync.set(packConfig(config, {}).items);
+  const fetched = [];
+  const fetch = async (url) => { fetched.push(url); return { ok: true, headers: { get: () => 'image/png' }, arrayBuffer: async () => new Uint8Array([1]).buffer }; };
+  const app = createApp(b, { timers: noTimers, log: () => {}, fetch });
+  app.start(); await app.ready; await app.idle();
+  const tab = b._.tabs.find((t) => t.id === tabOf(app, ids.A));
+  const idpUrl = 'https://login.idp-example.net/authorize';
+  await b.runtime.onMessage.fire({ type: 'iconCandidates', candidates: [{ href: 'https://login.idp-example.net/t.png', size: 180 }] }, { tab: { ...tab, url: idpUrl }, url: idpUrl, id: b.runtime.id })[0];
+  b.tabs.onUpdated.fire(tab.id, { favIconUrl: 'https://login.idp-example.net/f.ico' }, { ...tab, url: idpUrl });
+  await app.idle();
+  assert.deepEqual(fetched, []);
 });

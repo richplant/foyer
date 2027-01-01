@@ -66,7 +66,7 @@ test('icons of services that no longer exist are dropped, and the cache survives
   await first.load();
   await first.capture('keep', 'data:image/png;base64,AA==');
   await first.capture('gone', 'data:image/png;base64,AQ==');
-  assert.equal(await first.prune(['keep']), true);
+  assert.equal(await first.prune({ keep: undefined }), true);
   const second = createSiteIcons({ storage: s }, { fetch: fakeFetch({}), log: () => {} });
   await second.load();
   assert.deepEqual(Object.keys(second.all()), ['keep']);
@@ -103,4 +103,45 @@ test('bad candidate lists are ignored', async () => {
   const icons = createSiteIcons({ storage: storage() }, { fetch: fakeFetch({}), log: () => {} });
   await icons.load();
   for (const bad of [null, 'x', [{ href: 42 }], [{ href: 'javascript:alert(1)', size: 999 }]]) assert.equal(await icons.captureFromPage('svc1', bad), false);
+});
+
+test('an icon from another site replaces the kept one, whatever its size; prune drops icons whose site changed', async () => {
+  const fetch = fakeFetch({ 'https://idp.example/touch.png': { type: 'image/png', body: png }, 'https://app.example/f.png': { type: 'image/png', body: png } });
+  const icons = createSiteIcons({ storage: storage() }, { fetch, log: () => {} });
+  await icons.load();
+  await icons.captureFromPage('svc1', [{ href: 'https://idp.example/touch.png', size: 180 }], 'idp.example');
+  assert.equal(await icons.capture('svc1', 'https://app.example/f.png', 'app.example'), true, 'the service\'s own site wins');
+  assert.equal(await icons.prune({ svc1: 'app.example' }), false);
+  assert.equal(await icons.prune({ svc1: 'elsewhere.example' }), true);
+  assert.deepEqual(icons.all(), {});
+});
+
+test('a candidate list where every fetch failed is tried again next time', async () => {
+  let up = false;
+  const f = async (url) => { if (!up) throw new Error('offline'); return { ok: true, headers: { get: () => 'image/png' }, arrayBuffer: async () => png.buffer }; };
+  const icons = createSiteIcons({ storage: storage() }, { fetch: f, log: () => {} });
+  await icons.load();
+  const list = [{ href: 'https://a.example/t.png', size: 180 }];
+  assert.equal(await icons.captureFromPage('svc1', list, 'a.example'), false);
+  up = true;
+  assert.equal(await icons.captureFromPage('svc1', list, 'a.example'), true);
+});
+
+test('a new icon of the same size at a new address replaces the kept one', async () => {
+  const fetch = fakeFetch({ 'https://a.example/old.png': { type: 'image/png', body: png }, 'https://a.example/new.png': { type: 'image/png', body: png } });
+  const icons = createSiteIcons({ storage: storage() }, { fetch, log: () => {} });
+  await icons.load();
+  await icons.captureFromPage('svc1', [{ href: 'https://a.example/old.png', size: 180 }], 'a.example');
+  assert.equal(await icons.captureFromPage('svc1', [{ href: 'https://a.example/new.png', size: 180 }], 'a.example'), true);
+});
+
+test('icons are shrunk before they are kept', async () => {
+  const fetch = fakeFetch({ 'https://a.example/t.png': { type: 'image/png', body: png } });
+  const shrunk = [];
+  const shrink = async (dataUrl) => { shrunk.push(dataUrl); return 'data:image/png;base64,c21hbGw='; };
+  const icons = createSiteIcons({ storage: storage() }, { fetch, shrink, log: () => {} });
+  await icons.load();
+  await icons.captureFromPage('svc1', [{ href: 'https://a.example/t.png', size: 180 }], 'a.example');
+  assert.equal(shrunk.length, 1);
+  assert.equal(icons.all().svc1, 'data:image/png;base64,c21hbGw=');
 });

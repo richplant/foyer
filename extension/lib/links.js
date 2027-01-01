@@ -20,6 +20,12 @@ function site(hostname) {
   return getDomain(hostname, { allowPrivateDomains: true }) ?? hostname;
 }
 
+/** The site (registrable domain) of an address, or null if it has no host. */
+export function siteOf(url) {
+  const host = getHostname(url);
+  return host ? site(host) : null;
+}
+
 function matchesIdp(hostname, idp) {
   const d = idp.toLowerCase().replace(/^\.+/, '');
   return hostname === d || hostname.endsWith(`.${d}`);

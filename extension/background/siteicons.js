@@ -3,14 +3,21 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * Site icons: each service's own favicon, taken from its tab once the page
- * has loaded and cached on this device (storage.local, never synced), so the
+ * Site icons: each service's own icon, taken from its pages once they have
+ * loaded and cached on this device (storage.local, never synced), so the
  * sidebar can show it without bundling anyone's logo. A custom icon still wins.
+ *
+ * The page's largest declared icon is preferred over the tab's favicon, which
+ * is usually 16–32 px. Each icon remembers the site (registrable domain) it
+ * came from: an icon from another site replaces it whatever its size, and
+ * prune() drops it when the service moves to another site.
  */
 
 export const MAX_ICON_BYTES = 128 * 1024;
-/** A page icon at least this large is kept over the tab's (usually 16–32 px) favicon. */
+/** A page icon at least this large is kept over the tab's favicon. */
 const SHARP = 48;
+/** Stored icons are shrunk to fit this square: twice the largest tile, for HiDPI screens. */
+export const STORED_PX = 112;
 const KEY = 'siteIcons';
 
 function toBase64(bytes) {
@@ -20,13 +27,36 @@ function toBase64(bytes) {
 }
 
 /**
+ * Shrinks a data: image to fit STORED_PX square, as PNG. Resolves the input
+ * unchanged when it is already small enough or cannot be decoded here (some
+ * SVGs), or where there is no OffscreenCanvas (tests).
+ */
+async function shrinkImage(dataUrl) {
+  if (typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') return dataUrl;
+  try {
+    const bitmap = await createImageBitmap(await (await fetch(dataUrl)).blob());
+    const scale = Math.min(1, STORED_PX / Math.max(bitmap.width, bitmap.height));
+    if (scale === 1) return dataUrl;
+    const canvas = new OffscreenCanvas(Math.round(bitmap.width * scale), Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const png = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer());
+    return `data:image/png;base64,${toBase64(png)}`;
+  } catch {
+    return dataUrl;
+  }
+}
+
+/**
  * @param browser  needs storage.local
  * @param opts.fetch  fetch(url, init); called without credentials
+ * @param opts.shrink  (dataUrl) => Promise<dataUrl>, to make a stored icon smaller
  */
-export function createSiteIcons(browser, { fetch = globalThis.fetch, log = console.warn } = {}) {
-  // serviceId -> { from: the address it came from, size: its declared size (0 unknown), data: a data: URL }
+export function createSiteIcons(browser, { fetch = globalThis.fetch, shrink = shrinkImage, log = console.warn } = {}) {
+  // serviceId -> { from: the address it came from, size: its declared size (0 unknown), site, data: a data: URL }
   let icons = {};
-  // serviceId -> the last candidate list tried, so a page load with the same icons fetches nothing
+  // serviceId -> the last candidate list settled, so a page load with the same icons fetches nothing
   const tried = new Map();
 
   async function load() {
@@ -36,66 +66,75 @@ export function createSiteIcons(browser, { fetch = globalThis.fetch, log = conso
   const save = () => browser.storage.local.set({ [KEY]: icons });
 
   async function read(url) {
+    let data = null;
     if (url.startsWith('data:')) {
-      return /^data:image\/[a-z0-9.+-]+[;,]/i.test(url) && url.length <= MAX_ICON_BYTES * 1.4 ? url : null;
+      data = /^data:image\/[a-z0-9.+-]+[;,]/i.test(url) && url.length <= MAX_ICON_BYTES * 1.4 ? url : null;
+    } else if (/^https?:\/\//i.test(url)) {
+      try {
+        const res = await fetch(url, { credentials: 'omit', cache: 'force-cache' });
+        const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+        if (res.ok && type.startsWith('image/')) {
+          const bytes = new Uint8Array(await res.arrayBuffer());
+          if (bytes.length > 0 && bytes.length <= MAX_ICON_BYTES) data = `data:${type};base64,${toBase64(bytes)}`;
+        }
+      } catch (e) {
+        log('foyer: site icon not fetched', url, e);
+      }
     }
-    if (!/^https?:\/\//i.test(url)) return null;
-    try {
-      const res = await fetch(url, { credentials: 'omit', cache: 'force-cache' });
-      if (!res.ok) return null;
-      const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
-      if (!type.startsWith('image/')) return null;
-      const bytes = new Uint8Array(await res.arrayBuffer());
-      if (bytes.length === 0 || bytes.length > MAX_ICON_BYTES) return null;
-      return `data:${type};base64,${toBase64(bytes)}`;
-    } catch (e) {
-      log('foyer: site icon not fetched', url, e);
-      return null;
-    }
+    return data ? shrink(data) : null;
   }
 
-  async function keep(serviceId, from, size, data) {
-    icons[serviceId] = { from, size, data };
+  async function keep(serviceId, from, size, site, data) {
+    icons[serviceId] = { from, size, site, data };
     await save();
     return true;
   }
 
-  /** Takes the tab's favicon for a service, unless a sharp page icon is kept. Resolves true if the stored icon changed. */
-  async function capture(serviceId, url) {
+  /**
+   * Takes the tab's favicon for a service, from a page on `site`, unless a
+   * sharp page icon from the same site is kept. Resolves true if the stored icon changed.
+   */
+  async function capture(serviceId, url, site) {
+    if (!serviceId || !url) return false;
     const had = icons[serviceId];
-    if (!serviceId || !url || had?.from === url || (had?.size ?? 0) >= SHARP) return false;
+    if (had && had.site === site && (had.from === url || (had.size ?? 0) >= SHARP)) return false;
     const data = await read(url);
-    return data ? keep(serviceId, url, 0, data) : false;
+    return data ? keep(serviceId, url, 0, site, data) : false;
   }
 
   /**
    * Takes the largest of the page's icons ({ href, size } from the content
-   * script) that can be read. Resolves true if the stored icon changed.
+   * script, on a page on `site`) that can be read. Resolves true if the stored icon changed.
    */
-  async function captureFromPage(serviceId, candidates) {
+  async function captureFromPage(serviceId, candidates, site) {
     if (!serviceId || !Array.isArray(candidates)) return false;
     const list = candidates
       .filter((c) => c && typeof c.href === 'string' && /^(https?|data):/i.test(c.href) && Number.isFinite(c.size))
       .sort((a, b) => b.size - a.size)
       .slice(0, 8);
-    const key = JSON.stringify(list);
+    const key = JSON.stringify([site, list]);
     if (tried.get(serviceId) === key) return false;
-    tried.set(serviceId, key);
-    const had = icons[serviceId];
+    const had = icons[serviceId]?.site === site ? icons[serviceId] : null;
+    let failed = false;
     for (const c of list) {
-      if (had && c.size <= (had.size ?? 0)) return false; // nothing larger than what is kept
+      if (had && (c.href === had.from || c.size < (had.size ?? 0))) break; // nothing better than what is kept
       const data = await read(c.href);
-      if (data) return keep(serviceId, c.href, c.size, data);
+      if (data) {
+        tried.set(serviceId, key);
+        return keep(serviceId, c.href, c.size, site, data);
+      }
+      failed = true;
     }
+    // Settled only if nothing failed: a failed fetch is tried again on the next page load.
+    if (!failed) tried.set(serviceId, key);
     return false;
   }
 
-  /** Drops icons of services not in `ids`. Resolves true if any went. */
-  async function prune(ids) {
-    const keep = new Set(ids);
-    const gone = Object.keys(icons).filter((id) => !keep.has(id));
+  /** Keeps only icons of the services in `sites` (serviceId -> site) still on that site. Resolves true if any went. */
+  async function prune(sites) {
+    const gone = Object.keys(icons).filter((id) => !(id in sites) || (icons[id].site && icons[id].site !== sites[id]));
     if (!gone.length) return false;
-    for (const id of gone) delete icons[id];
+    for (const id of gone) { delete icons[id]; tried.delete(id); }
     await save();
     return true;
   }

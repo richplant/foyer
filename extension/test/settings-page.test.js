@@ -10,6 +10,7 @@ import { JSDOM } from 'jsdom';
 import { createEmptyConfig, createLocalState } from '../lib/config.js';
 
 const html = readFileSync(new URL('../settings/settings.html', import.meta.url), 'utf8').replace(/<script[^>]*><\/script>/g, '');
+let listener;
 const messages = JSON.parse(readFileSync(new URL('../_locales/en/messages.json', import.meta.url), 'utf8'));
 
 test('the icon size slider shows this computer\'s size and saves a new one locally', async () => {
@@ -29,7 +30,7 @@ test('the icon size slider shows this computer\'s size and saves a new one local
     } },
     runtime: {
       sendMessage: async (m) => { sent.push(m); return m.type === 'getState' ? { config, local, icons: {}, siteIcons: {}, autostart: false, revision: 1, trayAvailable: true, workspacesVisible: false } : null; },
-      onMessage: { addListener: () => {} },
+      onMessage: { addListener: (fn) => { listener = fn; } },
       getURL: (p) => `moz-extension://foyer/${p}`,
     },
     permissions: { request: async () => true },
@@ -46,4 +47,22 @@ test('the icon size slider shows this computer\'s size and saves a new one local
   slider.dispatchEvent(new dom.window.Event('change'));
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(sent.at(-1), { type: 'setLocal', patch: { iconSize: 48 } });
+  // The background's 'changed' echo redraws the page; keyboard focus stays on the slider.
+  slider.focus();
+  await listener({ type: 'changed' });
+  for (let i = 0; i < 10; i += 1) await new Promise((r) => setImmediate(r));
+  assert.equal(document.activeElement?.id, 'iconSize');
 });
+
+test('a checkbox keeps keyboard focus when the page redraws', async () => {
+  const before = document.querySelectorAll('input[type=checkbox]');
+  assert.ok(before.length > 0);
+  const box = before[before.length - 1];
+  box.focus();
+  await listener({ type: 'changed' });
+  for (let i = 0; i < 10; i += 1) await new Promise((r) => setImmediate(r));
+  const after = [...document.querySelectorAll('input[type=checkbox]')];
+  assert.notEqual(after.at(-1), box, 'the page was redrawn');
+  assert.equal(document.activeElement, after.at(-1));
+});
+

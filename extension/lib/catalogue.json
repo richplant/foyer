@@ -1,0 +1,20 @@
+{
+  "_comment": "Services offered when adding one. needs: none (fixed address), team (Slack workspace name), host (self-hosted address), url (any web address). Tiles are coloured letters; Foyer ships no third-party logos.",
+  "entries": [
+    { "type": "gmail", "name": "Gmail", "needs": "none" },
+    { "type": "outlook", "name": "Outlook", "needs": "none" },
+    { "type": "teams", "name": "Microsoft Teams", "needs": "none" },
+    { "type": "slack", "name": "Slack", "needs": "team" },
+    { "type": "whatsapp", "name": "WhatsApp", "needs": "none" },
+    { "type": "discord", "name": "Discord", "needs": "none" },
+    { "type": "telegram", "name": "Telegram", "needs": "none" },
+    { "type": "messenger", "name": "Messenger", "needs": "none" },
+    { "type": "protonmail", "name": "Proton Mail", "needs": "none" },
+    { "type": "protoncalendar", "name": "Proton Calendar", "needs": "none" },
+    { "type": "googlecalendar", "name": "Google Calendar", "needs": "none" },
+    { "type": "github", "name": "GitHub", "needs": "none" },
+    { "type": "nextcloud", "name": "Nextcloud", "needs": "host" },
+    { "type": "roundcube", "name": "Roundcube", "needs": "host" },
+    { "type": "generic", "name": "Other website", "needs": "url" }
+  ]
+}

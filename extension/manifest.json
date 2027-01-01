@@ -54,5 +54,9 @@
       "run_at": "document_idle",
       "all_frames": false
     }
-  ]
+  ],
+  "options_ui": {
+    "page": "settings/settings.html",
+    "open_in_tab": true
+  }
 }

@@ -195,11 +195,16 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     await ready;
     switch (msg?.type) {
       case 'getState':
-        return { activeServiceId: await activeServiceId(), config: state.config, icons: state.icons, local: state.local, totals: totals(), workspacesVisible: workspacesVisible(state.config), trayAvailable: state.trayAvailable };
+        return { autostart: Boolean((await browser.storage.local.get('autostart')).autostart), activeServiceId: await activeServiceId(), config: state.config, icons: state.icons, local: state.local, totals: totals(), workspacesVisible: workspacesVisible(state.config), trayAvailable: state.trayAvailable };
       case 'switchTo': return switchTo(msg.serviceId);
       case 'saveConfig': return saveConfig(msg.config, msg.icons ?? state.icons);
       case 'setLocal': return setLocal(msg.patch ?? {});
       case 'hide': return window.hide();
+      case 'setAutostart':
+        await browser.storage.local.set({ autostart: Boolean(msg.enabled) });
+        native.send({ type: 'autostart', enabled: Boolean(msg.enabled) });
+        return null;
+      case 'firstRunDone': await browser.storage.local.set({ firstRunDone: true }); return null;
       case 'reloadService': return withServiceTab(msg.serviceId, (tabId) => browser.tabs.reload(tabId));
       case 'goBack': return withServiceTab(msg.serviceId, (tabId) => browser.tabs.goBack(tabId));
       case 'currentUrl': return withServiceTab(msg.serviceId, async (tabId) => (await browser.tabs.get(tabId)).url);
@@ -237,6 +242,8 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
       state.local = local ?? createLocalState(state.config);
       browser.alarms.create(STALE_ALARM, { periodInMinutes: 1 });
       resolveReady();
+      const { firstRunDone } = await browser.storage.local.get('firstRunDone');
+      if (!firstRunDone) await browser.tabs.create({ url: browser.runtime.getURL('settings/settings.html#firstrun'), active: true });
     });
   }
 

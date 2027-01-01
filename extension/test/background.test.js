@@ -346,3 +346,25 @@ test('the settings page, open in a tab, may save the config', async () => {
   await b.runtime.onMessage.fire({ type: 'saveConfig', config: next.config }, sender)[0];
   assert.equal(app.state.config.services.length, 5);
 });
+
+test('first run opens once, until it is marked done', async () => {
+  const b = createFakeBrowser();
+  await boot(b);
+  const firstRunTabs = () => b._.tabs.filter((t) => t.url.endsWith('settings/settings.html#firstrun'));
+  assert.equal(firstRunTabs().length, 1);
+  const settings = { id: b.runtime.id, url: b.runtime.getURL('settings/settings.html') };
+  await b.runtime.onMessage.fire({ type: 'firstRunDone' }, settings)[0];
+  await boot(b);
+  assert.equal(firstRunTabs().length, 1);
+});
+
+test('start at login goes to the host and is remembered', async () => {
+  const b = createFakeBrowser();
+  await boot(b, fixture().config);
+  const settings = { id: b.runtime.id, url: b.runtime.getURL('settings/settings.html') };
+  await b.runtime.onMessage.fire({ type: 'setAutostart', enabled: true }, settings)[0];
+  assert.deepEqual(b._.hostInbox().filter((m) => m.type === 'autostart'), [{ type: 'autostart', enabled: true }]);
+  assert.equal((await b.storage.local.get('autostart')).autostart, true);
+  const [reply] = b.runtime.onMessage.fire({ type: 'getState' }, settings);
+  assert.equal((await reply).autostart, true);
+});

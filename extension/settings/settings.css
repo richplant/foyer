@@ -1,8 +1,15 @@
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-:root { --bg: #1e1f24; --panel: #26282e; --fg: #e2e2e6; --muted: #9a9aa2; --line: #3a3d46; --accent: #4c9ffe; --accent-fill: #1a5fb4; --note: #d69e2e; --danger: #e5383b; color-scheme: dark light; }
-@media (prefers-color-scheme: light) { :root { --bg: #f4f4f6; --panel: #ffffff; --fg: #1d1d22; --muted: #5f6068; --line: #d5d6db; --note: #8a5a00; --accent: #0b5cd5; } }
+:root {
+  /* light-dark() follows color-scheme, which follows prefers-color-scheme until the page sets data-scheme from Foyer's own setting. */
+  --bg: light-dark(#f4f4f6, #1e1f24); --panel: light-dark(#ffffff, #26282e); --fg: light-dark(#1d1d22, #e2e2e6);
+  --muted: light-dark(#5f6068, #9a9aa2); --line: light-dark(#d5d6db, #3a3d46); --accent: light-dark(#0b5cd5, #4c9ffe);
+  --accent-fill: #1a5fb4; --note: light-dark(#8a5a00, #d69e2e); --danger: #e5383b;
+  color-scheme: light dark;
+}
+:root[data-scheme="light"] { color-scheme: light; }
+:root[data-scheme="dark"] { color-scheme: dark; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, sans-serif; }
 main { max-width: 860px; margin: 0 auto; padding: 24px; }

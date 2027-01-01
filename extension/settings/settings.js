@@ -8,7 +8,7 @@
  * background says something changed.
  */
 import {
-  addWorkspace, addSection, addService, updateEntity, removeEntity, moveSection, moveService, newId, validateConfig, iconSize, ICON_SIZE,
+  addWorkspace, addSection, addService, updateEntity, removeEntity, moveSection, moveService, newId, validateConfig, iconSize, ICON_SIZE, SCHEMES, colourScheme, serviceScheme, resolveScheme,
 } from '../lib/config.js';
 import { el } from '../lib/dom.js';
 import { tileColour } from '../lib/tiles.js';
@@ -70,6 +70,33 @@ function iconSizeControl() {
   return el('label', { className: 'icon-size' }, t('iconSize'), ' ', slider, ' ', value);
 }
 
+/** A colour scheme choice: a list of 'system', 'light', 'dark' (and for a service, 'follow' first), saved on this computer only. */
+function schemeSelect(current, { follow, label, onPick }) {
+  const choices = follow ? ['follow', ...SCHEMES] : SCHEMES;
+  const text = (c) => t(c === 'follow' ? 'schemeFollow' : `scheme${c[0].toUpperCase()}${c.slice(1)}`);
+  return el('label', {}, label, el('select', { onchange: (e) => onPick(e.target.value) },
+    ...choices.map((c) => el('option', { value: c, selected: c === current }, text(c)))));
+}
+
+function colourSchemeControl() {
+  return schemeSelect(colourScheme(view.local), {
+    label: t('colourScheme'),
+    onPick: (value) => send({ type: 'setLocal', patch: { colourScheme: colourScheme({ colourScheme: value }) } }),
+  });
+}
+
+/** A service's own choice; 'follow' removes it, so the service follows Foyer's setting again. */
+function serviceSchemeControl(service) {
+  return schemeSelect(serviceScheme(view.local, service.id), {
+    follow: true, label: t('serviceColourScheme'),
+    onPick: (value) => {
+      const next = { ...view.local.serviceScheme };
+      if (value === 'follow') delete next[service.id]; else next[service.id] = value;
+      return send({ type: 'setLocal', patch: { serviceScheme: next } });
+    },
+  });
+}
+
 function tile(service) {
   const src = (service.iconRef ? view.icons[service.iconRef] : null) ?? view.siteIcons?.[service.id] ?? null;
   return el('span', { className: 'tile', style: src ? null : { backgroundColor: tileColour(service.type) } }, src ? el('img', { src, alt: '' }) : getRule(service.type).name.slice(0, 1));
@@ -111,6 +138,7 @@ function serviceEditor(service) {
       el('label', { className: 'grow' }, t('extraIdps'), textInput(service.extraIdps.join(', '), (v) => save(updateEntity(view.config, 'service', service.id, {
         extraIdps: v.split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean),
       })), { className: 'grow', placeholder: 'sso.example.com' }))),
+    el('div', { className: 'row' }, serviceSchemeControl(service)),
     el('div', { className: 'row' },
       el('label', {}, t('customIcon'), el('input', {
         type: 'file', accept: 'image/*',
@@ -284,7 +312,8 @@ function generalCard() {
       el('label', {}, el('input', { type: 'checkbox', checked: view.config.global.muted, onchange: (e) => save({ ...view.config, global: { ...view.config.global, muted: e.target.checked } }) }), t('muteEverything')),
       el('label', {}, el('input', { type: 'checkbox', checked: view.config.global.notificationsEnabled, onchange: (e) => save({ ...view.config, global: { ...view.config.global, notificationsEnabled: e.target.checked } }) }), t('notifications')),
       el('label', {}, el('input', { type: 'checkbox', checked: view.autostart, onchange: (e) => send({ type: 'setAutostart', enabled: e.target.checked }) }), t('startAtLogin')),
-      iconSizeControl()),
+      iconSizeControl(), colourSchemeControl()),
+    el('p', { className: 'hint' }, t('schemeHint')),
     el('div', { className: 'row' },
       el('button', {
         type: 'button',
@@ -358,8 +387,16 @@ function draw() {
   else drawSettings();
 }
 
+/** The global colour scheme, applied here because Firefox's override for the shown service also changes prefers-color-scheme in this page. */
+function applyScheme() {
+  const scheme = resolveScheme(colourScheme(view.local), view.systemScheme);
+  if (scheme === 'light' || scheme === 'dark') document.documentElement.dataset.scheme = scheme;
+  else delete document.documentElement.dataset.scheme;
+}
+
 async function refresh() {
   view = await send({ type: 'getState' });
+  applyScheme();
   // Don't redraw under the user's cursor while they are typing in a field.
   const active = document.activeElement;
   if (active && root.contains(active) && active.matches('input[type=text], input[type=url], input[type=password]')) return;

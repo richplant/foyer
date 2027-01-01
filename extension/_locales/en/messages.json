@@ -372,6 +372,27 @@
   "copyFailed": {
     "message": "The address couldn't be copied."
   },
+  "colourScheme": {
+    "message": "Colour scheme"
+  },
+  "serviceColourScheme": {
+    "message": "Colour scheme for this service"
+  },
+  "schemeSystem": {
+    "message": "System"
+  },
+  "schemeLight": {
+    "message": "Light"
+  },
+  "schemeDark": {
+    "message": "Dark"
+  },
+  "schemeFollow": {
+    "message": "Use Foyer's setting"
+  },
+  "schemeHint": {
+    "message": "Applies on this computer only. A service's page changes colour only if its site supports light and dark."
+  },
   "iconSize": {
     "message": "Icon size"
   },

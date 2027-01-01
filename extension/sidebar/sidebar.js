@@ -26,16 +26,21 @@ const SAY_CLEAR_MS = 8000;
  * Says something to everyone, screen readers included (a title change alone
  * isn't announced). The line is emptied first, so saying the same thing again
  * is still a change that gets announced. Passing messages clear themselves;
- * `{ sticky: true }` keeps one until something else is said.
+ * `{ sticky: true }` marks a standing notice: it stays, and returns after a
+ * passing message, until say('') clears it.
  */
+let stickyText = '';
+
 function say(text, { sticky = false } = {}) {
   clearTimeout(sayTimer);
   clearTimeout(clearTimer);
   statusLine.textContent = '';
+  if (sticky || !text) stickyText = text;
   if (!text) return;
   sayTimer = setTimeout(() => {
     statusLine.textContent = text;
-    if (!sticky) clearTimer = setTimeout(() => { statusLine.textContent = ''; }, SAY_CLEAR_MS);
+    // A passing message gives way to the standing notice, if there is one.
+    if (!sticky) clearTimer = setTimeout(() => { statusLine.textContent = stickyText; }, SAY_CLEAR_MS);
   }, 50);
 }
 

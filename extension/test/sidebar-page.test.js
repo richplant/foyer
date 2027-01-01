@@ -123,3 +123,21 @@ test('the active tile shows the focus colour when it has keyboard focus', () => 
   const focused = css.search(/\.svc\.on:focus-visible\s*\{[^}]*var\(--focus\)/);
   assert.ok(active >= 0 && focused > active, 'a .svc.on:focus-visible rule using --focus follows .svc.on');
 });
+
+test('a passing message does not wipe the "starting" notice while the background is still down', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  let down = false;
+  const page = await open((m) => {
+    if (m.type === 'getState') { if (down) throw new Error('restarting'); return state(); }
+    return m.type === 'hide' ? false : null;
+  });
+  down = true; // the background restarts after the sidebar has drawn
+  await page.changed();
+  mock.timers.tick(100); await page.settle();
+  assert.equal(status(page.doc), messages.sidebarNotReady.message);
+  page.doc.querySelector('[data-action="hide"]').click(); await page.settle();
+  mock.timers.tick(100); await page.settle();
+  assert.equal(status(page.doc), messages.hideRefused.message);
+  mock.timers.tick(8000); await page.settle();
+  assert.equal(status(page.doc), messages.sidebarNotReady.message, 'the notice comes back while still not ready');
+});

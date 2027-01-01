@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test extension/test/",
-    "lint": "web-ext lint --source-dir extension --self-hosted"
+    "lint": "web-ext lint --source-dir extension --self-hosted --ignore-files \"test/**\""
   },
   "devDependencies": {
     "jsdom": "^31.3.0",

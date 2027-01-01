@@ -51,4 +51,6 @@ Steps:
 
 - Conventional Commits (`feat(extension): …`, `fix(host): …`), UK English.
 - One concern per commit; tests with the change.
-- Releases: bump `extension/manifest.json` `version`, merge, and push a tag `vX.Y.Z`. The release workflow signs the extension with Mozilla (unlisted), attaches `foyer.xpi` to the GitHub release and publishes `updates.json`.
+- Releases: bump `extension/manifest.json` `version`, merge to `main`, and push a tag `vX.Y.Z` on that commit. `release.yml` checks the tag is on `main` and matches the version, signs the extension with Mozilla (unlisted) and attaches `foyer.xpi` to the GitHub release. When it finishes, `pages.yml` publishes `updates.json` to GitHub Pages.
+- If a release fails part-way, re-run it: a release that already has `foyer.xpi` isn't signed again (Mozilla signs each version once). `pages.yml` can also be run by hand.
+- Recommended repository settings: a tag ruleset protecting `v*`, and the Mozilla keys in a protected environment with required reviewers.

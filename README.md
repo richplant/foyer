@@ -48,6 +48,7 @@ Foyer's setup (workspaces, sections, services, marks, custom icons, and mute and
 ## Privacy
 
 - Foyer collects nothing. Firefox's telemetry and studies are turned off by policy.
+- Only two things leave your computer, both because you asked: your Foyer setup, through Firefox Sync if you turn it on, and, if you import from a Ferdium account, your email and a hash of your password, sent to the Ferdium server you chose (Firefox asks first). The password isn't stored.
 - Site notifications are blocked; only Foyer's own notifications reach your desktop.
 - **Every extension is opt-in.** The first-run walkthrough suggests uBlock Origin, Privacy Badger and a password manager, all unticked. Nothing is installed unless you choose it.
 - Containers keep the services' cookies and storage apart. Site permissions (camera, microphone) are set per site and shared between containers, so allowing the camera for one service's site allows it for every container on that site.

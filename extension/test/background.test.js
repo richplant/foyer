@@ -393,3 +393,34 @@ test('a raise address without a service just shows the window', async () => {
   await app.idle(); await b._.tick();
   assert.ok(!b._.tabs.some((t) => t.id === stray.id));
 });
+
+test('at start, with first run done, a non-service active tab gives way to the first service of the active workspace', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  await b.storage.local.set({ firstRunDone: true });
+  const blank = await b.tabs.create({ url: 'about:home', active: true });
+  const app = await boot(b, config);
+  await app.idle(); await b._.tick();
+  const active = b._.tabs.find((t) => t.active);
+  assert.equal(active.id, tabOf(app, ids.A));
+  assert.ok(b._.tabs.some((t) => t.id === blank.id), 'the other tab is left alone');
+});
+
+test('at start, a service tab restored as the active tab stays active', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  await b.storage.local.set({ firstRunDone: true });
+  const first = await boot(b, config);
+  await first.switchTo(ids.B); await first.idle();
+  const app = createApp(b, { timers: { setTimeout: () => 0 }, log: () => {} });
+  app.start(); await app.ready; await app.idle(); await b._.tick();
+  assert.equal(b._.tabs.find((t) => t.active).id, tabOf(app, ids.B));
+});
+
+test('at start, before first run is done, the first-run page keeps the focus', async () => {
+  const b = createFakeBrowser();
+  const { config } = fixture();
+  await boot(b, config);
+  await b._.tick();
+  assert.match(b._.tabs.find((t) => t.active).url, /settings\.html#firstrun$/);
+});

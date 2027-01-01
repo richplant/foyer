@@ -166,6 +166,19 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     }
   }
 
+  /** At start: if the active tab isn't a service (a fresh profile's new-tab page), show the last-used or first service. */
+  async function showAServiceIfNoneActive() {
+    if (await activeServiceId()) return;
+    const { config, local } = state;
+    const workspaceId = local.currentWorkspaceId ?? config.workspaces[0]?.id;
+    const byOrder = (a, b) => a.order - b.order;
+    const sections = config.sections.filter((x) => x.workspaceId === workspaceId).sort(byOrder);
+    const services = sections.flatMap((sec) => config.services.filter((x) => x.sectionId === sec.id).sort(byOrder));
+    const last = local.lastServiceByWorkspace?.[workspaceId];
+    const target = services.find((x) => x.id === last) ?? services[0];
+    if (target) await switchTo(target.id);
+  }
+
   async function activeServiceId() {
     const [w] = await browser.windows.getAll({ windowTypes: ['normal'] });
     if (!w) return null;
@@ -245,6 +258,7 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
       resolveReady();
       const { firstRunDone } = await browser.storage.local.get('firstRunDone');
       if (!firstRunDone) await browser.tabs.create({ url: browser.runtime.getURL('settings/settings.html#firstrun'), active: true });
+      else await showAServiceIfNoneActive();
     });
   }
 

@@ -424,3 +424,60 @@ test('at start, before first run is done, the first-run page keeps the focus', a
   await b._.tick();
   assert.match(b._.tabs.find((t) => t.active).url, /settings\.html#firstrun$/);
 });
+
+const identityIds = (b) => b._.identities.map((i) => i.cookieStoreId).sort();
+
+test('sync: an emptied sync store never deletes containers (logins survive)', async () => {
+  const b = createFakeBrowser();
+  const { config } = fixture();
+  const app = await boot(b, config);
+  const before = identityIds(b);
+  await b.storage.sync.remove(Object.keys(await b.storage.sync.get(null)));
+  await app.idle();
+  assert.deepEqual(identityIds(b), before);
+});
+
+test('sync: services arriving before their section keep their containers', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const app = await boot(b, config);
+  const before = identityIds(b);
+  const secKey = `sec:${config.sections[0].id}`;
+  const { [secKey]: sec } = await b.storage.sync.get(secKey);
+  await b.storage.sync.remove(secKey);
+  await app.idle();
+  assert.deepEqual(identityIds(b), before, 'no container removed while the section is missing');
+  await b.storage.sync.set({ [secKey]: sec });
+  await app.idle();
+  assert.equal(cookieStoreOf(app, ids.A), before.find((id) => id === cookieStoreOf(app, ids.A)));
+  assert.equal(serviceTabs(b).length, 4);
+});
+
+test('sync: a service deleted on another device keeps its container for the grace period, then it goes', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  let now = 1_000_000;
+  await b.storage.sync.set(packConfig(config, {}).items);
+  const app = createApp(b, { timers: noTimers, log: () => {}, now: () => now });
+  app.start(); await app.ready; await app.idle();
+  const gone = cookieStoreOf(app, ids.C);
+  await b.storage.sync.remove(`svc:${ids.C}`);
+  await app.idle();
+  assert.ok(b._.identities.some((i) => i.cookieStoreId === gone), 'kept at first');
+  assert.equal(serviceTabs(b).length, 3, 'its tab closes');
+  now += 8 * 24 * 3600 * 1000;
+  await app.reconcileNow(); await app.idle();
+  assert.ok(!b._.identities.some((i) => i.cookieStoreId === gone), 'removed after the grace period');
+});
+
+test('sync: an invalid synced config is not adopted; the last valid one stays', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const app = await boot(b, config);
+  const key = `svc:${ids.A}`;
+  const { [key]: svc } = await b.storage.sync.get(key);
+  await b.storage.sync.set({ [key]: { ...svc, url: 'file:///etc/passwd' } });
+  await app.idle();
+  assert.equal(app.state.config.services.find((s) => s.id === ids.A).url, 'https://teams.cloud.microsoft/');
+  assert.ok(!b._.tabs.some((t) => String(t.url).startsWith('file:')));
+});

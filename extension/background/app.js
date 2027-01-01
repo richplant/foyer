@@ -7,7 +7,7 @@
  * modules beside it. Every change to the config or the tabs runs through one
  * queue, so a sync change, a closed tab and a settings save never interleave.
  */
-import { validateConfig, createLocalState, workspacesVisible } from '../lib/config.js';
+import { validateConfig, createLocalState, workspacesVisible, createEmptyConfig } from '../lib/config.js';
 import { getRule, evaluate, isStale } from '../lib/unread.js';
 import { computeTotals, notificationsFor } from '../lib/totals.js';
 import { loadConfig, saveConfig as writeConfig, onChanged } from './sync.js';
@@ -20,7 +20,7 @@ const STALE_ALARM = 'foyer-stale';
 
 export function createApp(browser, { timers = globalThis, now = () => Date.now(), log = console.warn } = {}) {
   const state = {
-    config: null, icons: {}, items: {}, local: null, mapping: {},
+    config: null, icons: {}, items: {}, local: null, mapping: {}, complete: false,
     unread: {}, lastSignalAt: {}, baselined: new Set(), trayAvailable: null, startedAt: now(),
   };
   let queue = Promise.resolve();
@@ -65,8 +65,8 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     broadcast({ type: 'changed' });
   }
 
-  async function reconcileNow() {
-    state.mapping = await reconcile(state.config, browser, browser.storage.local, state.mapping);
+  async function reconcileNow(removeIds = []) {
+    state.mapping = await reconcile(state.config, browser, browser.storage.local, state.mapping, { removeIds, complete: state.complete, now: now() });
     for (const id of Object.keys(state.unread)) if (!state.mapping[id]) delete state.unread[id];
     publish();
   }
@@ -74,10 +74,17 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
   async function reload() {
     const loaded = await loadConfig(browser);
     const { ok, errors } = validateConfig(loaded.config);
-    if (!ok) log('foyer: stored config has problems', errors);
-    state.config = loaded.config;
-    state.icons = loaded.icons;
-    state.items = loaded.items;
+    state.items = loaded.items; // the diff base is what storage.sync really holds
+    if (!ok) {
+      // Never adopt an invalid config (another device, a damaged store): keep the last good one.
+      log('foyer: synced config rejected', errors);
+      state.complete = false;
+      if (!state.config) { state.config = createEmptyConfig(); state.icons = loaded.icons; }
+    } else {
+      state.config = loaded.config;
+      state.icons = loaded.icons;
+      state.complete = !loaded.partial;
+    }
     await reconcileNow();
   }
 
@@ -86,9 +93,12 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
       const { ok, errors } = validateConfig(config);
       if (!ok) throw new Error(`invalid-config: ${errors.join('; ')}`);
       state.items = await writeConfig(browser, state.items, config, icons);
+      const kept = new Set(config.services.map((s) => s.id));
+      const removed = (state.config?.services ?? []).filter((s) => !kept.has(s.id)).map((s) => s.id);
       state.config = config;
       state.icons = icons;
-      await reconcileNow();
+      state.complete = true;
+      await reconcileNow(removed);
     });
   }
 

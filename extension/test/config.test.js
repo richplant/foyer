@@ -96,3 +96,12 @@ test('validateConfig rejects non-objects', () => {
   assert.equal(validateConfig(null).ok, false);
   assert.equal(validateConfig({ version: 2 }).ok, false);
 });
+
+test('validateConfig requires extraIdps to be a list of domains', () => {
+  let c = createEmptyConfig();
+  const sec = addSection(c, { workspaceId: c.workspaces[0].id, name: 'Acme', tag: 'ACM' }); c = sec.config;
+  const svc = addService(c, { sectionId: sec.id, name: 'Chat', type: 'slack', url: 'https://acme.slack.com/' }); c = svc.config;
+  assert.equal(validateConfig(c).ok, true);
+  const bad = { ...c, services: c.services.map((s) => ({ ...s, extraIdps: [42] })) };
+  assert.equal(validateConfig(bad).ok, false);
+});

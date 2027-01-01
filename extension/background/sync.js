@@ -7,7 +7,8 @@ import { createEmptyConfig } from '../lib/config.js';
 import { packConfig, unpackItems, diffItems } from '../lib/syncstore.js';
 
 /**
- * Returns {config, icons, items, fresh}. `items` is what storage.sync holds now,
+ * Returns {config, icons, items, fresh, partial}. `partial` is true when the
+ * store is empty or holds items whose section or workspace hasn't arrived. `items` is what storage.sync holds now,
  * the base for the next saveConfig diff. An empty storage.sync gives a fresh
  * empty config that is not written until the user changes something, so a
  * second device whose sync hasn't arrived yet doesn't add a duplicate workspace.
@@ -15,9 +16,9 @@ import { packConfig, unpackItems, diffItems } from '../lib/syncstore.js';
 export async function loadConfig(browser) {
   const items = await browser.storage.sync.get(null);
   const { icons: localIcons = {} } = await browser.storage.local.get('icons');
-  if (Object.keys(items).length === 0) return { config: createEmptyConfig(), icons: { ...localIcons }, items: {}, fresh: true };
-  const { config, icons } = unpackItems(items);
-  return { config, icons: { ...localIcons, ...icons }, items, fresh: false };
+  if (Object.keys(items).length === 0) return { config: createEmptyConfig(), icons: { ...localIcons }, items: {}, fresh: true, partial: true };
+  const { config, icons, partial } = unpackItems(items);
+  return { config, icons: { ...localIcons, ...icons }, items, fresh: false, partial };
 }
 
 /** Writes only what changed since `prevItems`; icons too big to sync stay in storage.local. Returns the new items. */

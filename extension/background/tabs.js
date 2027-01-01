@@ -23,25 +23,48 @@ export function containerColour(hex) {
 
 export const containerName = (service) => `Foyer · ${service.name}`;
 
+/** How long a container outlives its service when the service disappeared through sync, not by a deletion here. */
+export const ORPHAN_GRACE_MS = 7 * 24 * 3600 * 1000;
+
+const isWebUrl = (url) => { try { return ['https:', 'http:'].includes(new URL(url).protocol); } catch { return false; } };
+
 async function mainWindowId(browser) {
   const [w] = await browser.windows.getAll({ windowTypes: ['normal'] });
   return w?.id;
 }
 
 /**
+ * Containers hold the services' logins, so they are removed only when the
+ * service was deleted on this device (`removeIds`). A service missing for any
+ * other reason (sync still arriving, an emptied sync store, a deletion on
+ * another device) keeps its container, with its tab closed, for
+ * ORPHAN_GRACE_MS, and is removed after that only while the config is
+ * `complete`.
+ *
  * @param previous {[serviceId]: {tabId, cookieStoreId}} from the last run, used to prefer the same tab.
  * @returns {[serviceId]: {tabId, cookieStoreId}}
  */
-export async function reconcile(config, browser, store, previous = {}) {
-  const { containers: saved = {} } = await store.get('containers');
+export async function reconcile(config, browser, store, previous = {}, { removeIds = [], complete = false, now = Date.now() } = {}) {
+  const { containers: saved = {}, orphans: savedOrphans = {} } = await store.get(['containers', 'orphans']);
   const containers = { ...saved };
+  const orphans = {};
   const identities = new Map((await browser.contextualIdentities.query({})).map((i) => [i.cookieStoreId, i]));
   const serviceIds = new Set(config.services.map((s) => s.id));
+  const removeNow = new Set(removeIds);
+  const popupWindows = async () => new Set((await browser.windows.getAll({ windowTypes: ['popup'] })).map((w) => w.id));
 
   for (const [serviceId, cookieStoreId] of Object.entries(containers)) {
     if (serviceIds.has(serviceId)) continue;
-    if (identities.has(cookieStoreId)) await browser.contextualIdentities.remove(cookieStoreId);
-    delete containers[serviceId];
+    const since = savedOrphans[serviceId] ?? now;
+    if (removeNow.has(serviceId) || (complete && now - since > ORPHAN_GRACE_MS)) {
+      if (identities.has(cookieStoreId)) await browser.contextualIdentities.remove(cookieStoreId);
+      delete containers[serviceId];
+      continue;
+    }
+    orphans[serviceId] = since;
+    const popups = await popupWindows();
+    const stray = (await browser.tabs.query({ cookieStoreId })).filter((t) => !popups.has(t.windowId)).map((t) => t.id);
+    if (stray.length) await browser.tabs.remove(stray);
   }
 
   for (const service of config.services) {
@@ -54,13 +77,14 @@ export async function reconcile(config, browser, store, previous = {}) {
       await browser.contextualIdentities.update(existing.cookieStoreId, wanted);
     }
   }
-  await store.set({ containers });
+  await store.set({ containers, orphans });
 
-  const popupWindows = new Set((await browser.windows.getAll({ windowTypes: ['popup'] })).map((w) => w.id));
-  const tabs = (await browser.tabs.query({})).filter((t) => !popupWindows.has(t.windowId));
+  const popups = await popupWindows();
+  const tabs = (await browser.tabs.query({})).filter((t) => !popups.has(t.windowId));
   const windowId = await mainWindowId(browser);
   const mapping = {};
   for (const service of config.services) {
+    if (!isWebUrl(service.url)) continue;
     const cookieStoreId = containers[service.id];
     const own = tabs.filter((t) => t.cookieStoreId === cookieStoreId);
     own.sort((a, b) => (b.id === previous[service.id]?.tabId) - (a.id === previous[service.id]?.tabId)

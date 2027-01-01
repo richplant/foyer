@@ -30,3 +30,9 @@ test('self-hosted service on an IP address compares by host', () => {
   assert.equal(classify('https://192.168.1.21/', svc, getRule('nextcloud')), 'external');
 });
 test('an unparsable URL stays inside rather than reaching the system opener', () => assert.equal(classify('not a url', outlook, getRule('outlook')), 'inside'));
+
+test('a non-text entry in extraIdps is ignored instead of breaking classification', () => {
+  const service = { url: 'https://acme.slack.com/', type: 'slack', extraIdps: [42, null, 'sso.example.com'] };
+  assert.equal(classify('https://sso.example.com/login', service, getRule('slack')), 'inside');
+  assert.equal(classify('https://example.org/', service, getRule('slack')), 'external');
+});

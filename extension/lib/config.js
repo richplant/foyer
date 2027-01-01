@@ -149,6 +149,7 @@ export function validateConfig(obj) {
     if (!secIds.has(s.sectionId)) errors.push(`service ${s.id}: section ${s.sectionId} missing`);
     if (!isStr(s.id) || !isStr(s.name) || !isStr(s.type)) errors.push(`service ${s.id}: id, name and type required`);
     try { const u = new URL(s.url); if (!['https:', 'http:'].includes(u.protocol)) throw new Error(); } catch { errors.push(`service ${s.id}: url must be http(s)`); }
+    if (s.extraIdps !== undefined && (!Array.isArray(s.extraIdps) || !s.extraIdps.every((d) => isStr(d) && d.length > 0))) errors.push(`service ${s.id}: extraIdps must be a list of domains`);
     if (s.mark !== null && s.mark !== undefined && (typeof s.mark !== 'string' || [...s.mark].length > 2)) errors.push(`service ${s.id}: mark must be at most 2 characters`);
   }
   return { ok: errors.length === 0, errors };

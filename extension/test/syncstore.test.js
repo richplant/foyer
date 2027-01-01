@@ -110,3 +110,15 @@ test('round trip returns synced icons', () => {
   const { icons } = unpackItems(packConfig(cfgWithIcon('i1'), { i1: small }).items);
   assert.deepEqual(icons, { i1: small });
 });
+
+test('unpackItems reports a partial store when services or sections arrive before their parents', () => {
+  let c = createEmptyConfig();
+  const sec = addSection(c, { workspaceId: c.workspaces[0].id, name: 'Acme', tag: 'ACM' }); c = sec.config;
+  c = addService(c, { sectionId: sec.id, name: 'Chat', type: 'slack', url: 'https://acme.slack.com/' }).config;
+  const { items } = packConfig(c, {});
+  assert.equal(unpackItems(items).partial, false);
+  const withoutSection = { ...items }; delete withoutSection[`sec:${sec.id}`];
+  assert.equal(unpackItems(withoutSection).partial, true);
+  const withoutWorkspace = { ...items }; delete withoutWorkspace[`ws:${c.workspaces[0].id}`];
+  assert.equal(unpackItems(withoutWorkspace).partial, true);
+});

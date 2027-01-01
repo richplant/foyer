@@ -75,14 +75,17 @@ export function unpackItems(items) {
   const wsIds = new Set(ws.map((w) => w.id));
   const secs = sections.filter((s) => wsIds.has(s.workspaceId));
   const secIds = new Set(secs.map((s) => s.id));
+  const svcs = services.filter((s) => secIds.has(s.sectionId));
+  // Partial: items that refer to ones not (yet) here, as while another device's changes arrive.
+  const partial = secs.length < sections.length || svcs.length < services.length || (!workspaces.length && sections.length > 0);
   const config = {
     version: meta.version ?? CONFIG_VERSION,
     workspaces: ws,
     sections: secs,
-    services: services.filter((s) => secIds.has(s.sectionId)),
+    services: svcs,
     global: meta.global ?? base.global,
   };
-  return { config: canonicalise(config), icons };
+  return { config: canonicalise(config), icons, partial };
 }
 
 export function diffItems(prev, next) {

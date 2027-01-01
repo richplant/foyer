@@ -34,6 +34,7 @@ export function classify(url, service, rule) {
   let serviceHost;
   try { serviceHost = new URL(service.url).hostname; } catch { return 'external'; }
   if (site(host) === site(serviceHost)) return 'inside';
-  const idps = [...(rule?.idps ?? []), ...(service.extraIdps ?? [])];
+  const extra = Array.isArray(service.extraIdps) ? service.extraIdps.filter((d) => typeof d === 'string' && d) : [];
+  const idps = [...(rule?.idps ?? []), ...extra];
   return idps.some((idp) => matchesIdp(host, idp)) ? 'inside' : 'external';
 }

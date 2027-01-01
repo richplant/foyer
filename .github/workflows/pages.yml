@@ -1,8 +1,12 @@
-name: Publish updates.json
+name: Publish to Pages
 
-# Publishes Firefox's update manifest for the latest signed release to GitHub
-# Pages (the extension's update_url). Runs after Release, on the default
-# branch (which the github-pages environment allows), or by hand.
+# Publishes the latest release to GitHub Pages, after Release or by hand:
+# - updates.json, Firefox's update manifest (the extension's update_url);
+# - repo/, a signed Flatpak repository with Foyer built from the release tag,
+#   and foyer.flatpakref / foyer.flatpakrepo to install it. Firefox itself is
+#   extra data, downloaded from Mozilla at install time.
+# Runs on the default branch, which the github-pages and flatpak-repo
+# environments allow.
 
 on:
   workflow_run:
@@ -18,25 +22,147 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  tag:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      sha: ${{ steps.tag.outputs.sha }}
+    steps:
+      # After Release: the tag it released. By hand: the latest release.
+      - name: Find the release to publish
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_TAG: ${{ github.event.workflow_run.head_branch }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          tag="$RUN_TAG"
+          [ -n "$tag" ] || tag=$(gh release view --repo "$REPO" --json tagName --jq .tagName)
+          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Not a release tag: $tag"
+            exit 1
+          fi
+          # The commit to build: after Release, the one it built and checked
+          # (a tag name could be moved in the meantime); by hand, the tag's.
+          sha=$(gh api "repos/$REPO/commits/refs/tags/$tag" --jq .sha)
+          if [ -n "$RUN_SHA" ] && [ "$sha" != "$RUN_SHA" ]; then
+            echo "::error::$tag now points at $sha, not $RUN_SHA, the commit Release built"
+            exit 1
+          fi
+          if ! printf '%s' "$sha" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::Not a commit: $sha"
+            exit 1
+          fi
+          status=$(gh api "repos/$REPO/compare/$DEFAULT_BRANCH...$sha" --jq .status)
+          if [ "$status" != "behind" ] && [ "$status" != "identical" ]; then
+            echo "::error::$tag ($sha) is not on $DEFAULT_BRANCH"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  flatpak:
+    needs: tag
+    runs-on: ubuntu-24.04
+    # Holds FLATPAK_GPG_PRIVATE_KEY, the repository's signing key.
+    environment: flatpak-repo
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08@sha256:0b5c70e2dd13a70367aa3d222c32907d86b8b04c2dfd32b54ded6dd88f10e8ed
+      options: --privileged
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.tag.outputs.sha }}
+
+      - name: Import the signing key
+        id: key
+        env:
+          KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
+        run: |
+          printf '%s\n' "$KEY" | gpg --batch --import
+          fpr=$(gpg --batch --list-secret-keys --with-colons | awk -F: '/^fpr:/ {print $10; exit}')
+          published=$(gpg --batch --show-keys --with-colons packaging/foyer-repo.asc | awk -F: '/^fpr:/ {print $10; exit}')
+          if [ -z "$fpr" ] || [ "$fpr" != "$published" ]; then
+            echo "::error::The signing key does not match packaging/foyer-repo.asc"
+            exit 1
+          fi
+          echo "fpr=$fpr" >> "$GITHUB_OUTPUT"
+
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
+        with:
+          manifest-path: packaging/io.github.richplant.Foyer.yml
+          build-bundle: false
+          branch: stable
+          repo-dir: repo
+          gpg-sign: ${{ steps.key.outputs.fpr }}
+          upload-artifact: false
+          cache-key: flatpak-builder-${{ needs.tag.outputs.tag }}
+
+      - name: Sign the repository summary
+        env:
+          FPR: ${{ steps.key.outputs.fpr }}
+        run: flatpak build-update-repo --gpg-sign="$FPR" --title=Foyer --default-branch=stable --generate-static-deltas --prune repo
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flatpak-repo
+          path: repo
+          # Kept long enough to republish if a later run's Flatpak build fails.
+          retention-days: 90
+          if-no-files-found: error
+          include-hidden-files: true
+
+  # Runs even if the Flatpak build failed, so updates.json still goes out; the run
+  # is still marked failed, and the last good repository is published instead.
+  build:
+    needs: [tag, flatpak]
+    if: ${{ !cancelled() && needs.tag.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Build updates.json from the latest release
+      - run: mkdir -p site
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.flatpak.result == 'success'
+        with:
+          name: flatpak-repo
+          path: site/repo
+      - name: Reuse the last good Flatpak repository
+        if: needs.flatpak.result != 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          tag=$(gh release view --repo "$REPO" --json tagName --jq .tagName)
-          gh release download "$tag" --repo "$REPO" --pattern foyer.xpi --dir release
-          mkdir -p site
-          node scripts/make-updates-json.mjs foyer@richplant.github.io "${tag#v}" \
-            "https://github.com/$REPO/releases/download/$tag/foyer.xpi" release/foyer.xpi > site/updates.json
-          cat site/updates.json
+          for id in $(gh run list --repo "$REPO" --workflow pages.yml --status success --limit 20 --json databaseId --jq '.[].databaseId'); do
+            if gh run download "$id" --repo "$REPO" --name flatpak-repo --dir site/repo 2>/dev/null; then
+              echo "::warning::The Flatpak build failed; republishing the repository from run $id"
+              exit 0
+            fi
+          done
+          echo "::warning::The Flatpak build failed and no earlier repository was found; publishing updates.json only"
+      - name: Build updates.json and the Flatpak install files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.tag.outputs.tag }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          gh release download "$TAG" --repo "$REPO" --pattern foyer.xpi --dir release
+          # The extension's own version, which can be older than the release (the app version).
+          version=$(unzip -p release/foyer.xpi manifest.json | node -e 'let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => console.log(JSON.parse(s).version))')
+          node scripts/make-updates-json.mjs foyer@richplant.github.io "$version" \
+            "https://github.com/$REPO/releases/download/$TAG/foyer.xpi" release/foyer.xpi > site/updates.json
+          owner=$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')
+          node scripts/make-flatpak-refs.mjs "https://$owner.github.io/${REPO#*/}/" packaging/foyer-repo.asc site
+          cat site/updates.json site/foyer.flatpakref
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site

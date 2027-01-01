@@ -28,14 +28,20 @@
 
 /* No toolbar over the page: the buttons that are left (the extensions
  * button, pinned extension buttons and Firefox's menu, for Sync and add-ons)
- * are docked in a row at the foot of the services sidebar, under the
- * sidebar's own buttons and sized and spaced like them (28 px tiles, 6 px
- * apart). The row follows the sidebar's width through anchor positioning;
- * when the sidebar is an icon rail (under 64 px, the sidebar's own threshold)
- * it hides and the sidebar takes the space back. With no sidebar to follow
- * (closed, a pop-up window, or no anchor positioning) the row is 0 px wide
- * and so hidden, rather than lying over the page. Pinned buttons that don't
- * fit go into the toolbar's own overflow menu. */
+ * are docked at the foot of the services sidebar, sized and spaced like the
+ * sidebar's own buttons (28 px tiles). The dock follows the sidebar's width
+ * through anchor positioning, in three layouts that match the sidebar's
+ * (extension/sidebar/sidebar.css, same breakpoints):
+ *  - 140 px and wider: one row. The dock takes the left half of the sidebar's
+ *    own button row, which leaves that half empty (the sidebar knows, because
+ *    the host reports the dock), so all four buttons are spaced evenly;
+ *  - 64 to 140 px: two rows, the dock under the sidebar's row;
+ *  - under 64 px (the icon rail): hidden, and the sidebar takes the space back.
+ * With no sidebar to follow (closed, a pop-up window, or no anchor
+ * positioning) the row is 0 px wide and so hidden, rather than lying over the
+ * page. Pinned buttons that don't fit go into the toolbar's own overflow menu.
+ * Colours follow the window's colour scheme, which Foyer sets (light, dark or
+ * the desktop's) through a theme. */
 #sidebar-button,
 #fxa-toolbar-menu-button { display: none !important; }
 :root { --foyer-dock: 34px; --foyer-dock-bg: #1e1f24; --foyer-dock-fg: #9a9aa2; --foyer-dock-hover: #34363e; }
@@ -44,21 +50,25 @@
   anchor-name: --foyer-sidebar; container: foyer-sidebar / inline-size;
   background: var(--foyer-dock-bg) !important;
 }
-@container foyer-sidebar (min-width: 64px) { #sidebar { margin-bottom: var(--foyer-dock) !important; } }
+@container foyer-sidebar (min-width: 64px) and (max-width: 139.98px) { #sidebar { margin-bottom: var(--foyer-dock) !important; } }
 #navigator-toolbox {
   position: fixed !important; position-anchor: --foyer-sidebar; z-index: 10 !important;
   left: 0; width: 0 !important; bottom: 0;
   left: anchor(left, 0px); width: anchor-size(width, 0px) !important;
   container: foyer-dock / inline-size;
   border: 0 !important; background: transparent !important;
+  pointer-events: none; /* the sidebar's own buttons are under the wide row */
 }
-@container foyer-dock (max-width: 63px) { #nav-bar { display: none !important; } }
+@container foyer-dock (max-width: 63.98px) { #nav-bar { display: none !important; } }
 #nav-bar {
   min-height: var(--foyer-dock) !important; padding: 0 6px 6px !important; border: 0 !important;
   background: transparent !important; box-shadow: none !important; color: var(--foyer-dock-fg) !important;
+  pointer-events: auto;
   --toolbarbutton-outer-padding: 0px; --toolbarbutton-inner-padding: 6px;
   --toolbarbutton-border-radius: 6px; --toolbarbutton-hover-background: var(--foyer-dock-hover);
 }
+/* One row: the left half, no side padding, as the sidebar's right half. */
+@container foyer-dock (min-width: 140px) { #nav-bar { width: 50cqw; padding-inline: 0 !important; } }
 /* Spread the two buttons evenly, as the sidebar spreads its own: auto
  * margins, so the toolbar's empty helper elements take no share. */
 #nav-bar-customization-target,

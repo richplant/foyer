@@ -5,12 +5,6 @@
   "extDescription": {
     "message": "Your messaging and email services, grouped by client, in one sidebar."
   },
-  "hideToTray": {
-    "message": "Hide to tray"
-  },
-  "hideRefused": {
-    "message": "There is no tray icon to bring Foyer back from, so it stays open."
-  },
   "pageTools": {
     "message": "Page tools"
   },

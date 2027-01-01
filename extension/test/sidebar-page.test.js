@@ -105,14 +105,15 @@ test('while the background is starting, only one retry runs however many refresh
 
 test('the same message said twice is announced twice, and a passing message clears itself', async () => {
   mock.timers.enable({ apis: ['setTimeout'] });
-  const page = await open((m) => (m.type === 'getState' ? state() : m.type === 'hide' ? false : null));
-  const hide = () => { page.doc.querySelector('[data-action="hide"]').click(); };
+  const page = await open((m) => (m.type === 'getState' ? state() : m.type === 'currentUrl' ? 'https://example.com/' : null));
+  // Copying fails here (jsdom has no clipboard), which gives a passing message to announce.
+  const hide = () => { page.doc.querySelector('.menu [data-action="copyAddress"]').click(); };
   hide(); await page.settle(); mock.timers.tick(100); await page.settle();
-  assert.equal(status(page.doc), messages.hideRefused.message);
+  assert.equal(status(page.doc), messages.copyFailed.message);
   hide(); await page.settle();
   assert.equal(status(page.doc), '', 'cleared first, so the repeat is a change screen readers announce');
   mock.timers.tick(100); await page.settle();
-  assert.equal(status(page.doc), messages.hideRefused.message);
+  assert.equal(status(page.doc), messages.copyFailed.message);
   mock.timers.tick(10_000); await page.settle();
   assert.equal(status(page.doc), '');
 });
@@ -129,15 +130,50 @@ test('a passing message does not wipe the "starting" notice while the background
   let down = false;
   const page = await open((m) => {
     if (m.type === 'getState') { if (down) throw new Error('restarting'); return state(); }
-    return m.type === 'hide' ? false : null;
+    return m.type === 'currentUrl' ? 'https://example.com/' : null;
   });
   down = true; // the background restarts after the sidebar has drawn
   await page.changed();
   mock.timers.tick(100); await page.settle();
   assert.equal(status(page.doc), messages.sidebarNotReady.message);
-  page.doc.querySelector('[data-action="hide"]').click(); await page.settle();
+  page.doc.querySelector('.menu [data-action="copyAddress"]').click(); await page.settle();
   mock.timers.tick(100); await page.settle();
-  assert.equal(status(page.doc), messages.hideRefused.message);
+  assert.equal(status(page.doc), messages.copyFailed.message);
   mock.timers.tick(8000); await page.settle();
   assert.equal(status(page.doc), messages.sidebarNotReady.message, 'the notice comes back while still not ready');
+});
+
+test('the global colour scheme is applied to the page itself, not left to prefers-color-scheme', async () => {
+  const s = { ...state(), systemScheme: 'dark' };
+  const page = await open((m) => (m.type === 'getState' ? s : null));
+  assert.equal(page.doc.documentElement.dataset.scheme, 'dark', 'System is the desktop scheme the host reported');
+  s.local = { ...s.local, colourScheme: 'light' };
+  await page.changed();
+  assert.equal(page.doc.documentElement.dataset.scheme, 'light');
+  s.local = { ...s.local, colourScheme: 'system' }; s.systemScheme = null;
+  await page.changed();
+  assert.equal(page.doc.documentElement.dataset.scheme, undefined, 'unknown: follow prefers-color-scheme');
+});
+
+test('the Settings entry of the page-tools list opens Settings, with no service shown too', async () => {
+  const s = { ...state(), activeServiceId: null };
+  const page = await open((m) => (m.type === 'getState' ? s : null));
+  let opened = 0;
+  globalThis.browser.runtime.openOptionsPage = () => { opened += 1; };
+  page.doc.querySelector('[data-action="tools"]').click();
+  page.doc.querySelector('.menu [data-action="settings"]').click();
+  await page.settle();
+  assert.equal(opened, 1);
+});
+
+test('room for the docked Firefox buttons is reserved only when the host reported the dock', async () => {
+  const s = state();
+  const page = await open((m) => (m.type === 'getState' ? s : null));
+  assert.equal('dock' in page.doc.getElementById('root').dataset, false);
+  s.dock = true;
+  await page.changed();
+  assert.equal('dock' in page.doc.getElementById('root').dataset, true);
+  s.dock = false;
+  await page.changed();
+  assert.equal('dock' in page.doc.getElementById('root').dataset, false);
 });

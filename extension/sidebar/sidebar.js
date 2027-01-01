@@ -5,7 +5,7 @@
 /** Wires the sidebar's events to the background. Drawing is in render.js. */
 import { render } from './render.js';
 import { applyDrop } from './drop.js';
-import { updateEntity } from '../lib/config.js';
+import { updateEntity, colourScheme, resolveScheme } from '../lib/config.js';
 import { focusKey, findByKey, latestOnly } from './view.js';
 
 const root = document.getElementById('root');
@@ -44,6 +44,17 @@ function say(text, { sticky = false } = {}) {
   }, 50);
 }
 
+/**
+ * The global colour scheme, applied here because Firefox's override for the shown
+ * service also changes prefers-color-scheme in this page. Unknown ('system' with no
+ * report from the host): no attribute, so the page follows prefers-color-scheme.
+ */
+function applyScheme() {
+  const scheme = resolveScheme(colourScheme(view.local), view.systemScheme);
+  if (scheme === 'light' || scheme === 'dark') document.documentElement.dataset.scheme = scheme;
+  else delete document.documentElement.dataset.scheme;
+}
+
 async function refresh() {
   let next;
   try {
@@ -60,10 +71,11 @@ async function refresh() {
   clearTimeout(retryTimer);
   if (notReady) { notReady = false; say(''); }
   view = next;
+  applyScheme();
   // A redraw replaces every control: keep focus and an open page-tools list where they were.
   const focused = focusKey(document.activeElement);
   const menuOpen = root.querySelector('.menu') && !root.querySelector('.menu').hidden;
-  render(root, view.config, view.local, view.totals, view.activeServiceId, { icons: view.icons, siteIcons: view.siteIcons, t });
+  render(root, view.config, view.local, view.totals, view.activeServiceId, { icons: view.icons, siteIcons: view.siteIcons, t, dock: view.dock === true });
   if (view.config.services.length === 0) {
     const p = document.createElement('p');
     p.className = 'notice';
@@ -103,6 +115,7 @@ function openMenu() {
 
 async function menuAction(action) {
   closeMenu({ focusTrigger: true });
+  if (action === 'settings') return browser.runtime.openOptionsPage();
   const id = view.activeServiceId;
   if (!id) return;
   const service = view.config.services.find((s) => s.id === id);
@@ -141,11 +154,6 @@ root.addEventListener('click', async (e) => {
   switch (target.dataset.action) {
     case 'tools': if (root.querySelector('.menu').hidden) openMenu(); else closeMenu(); return null;
     case 'settings': return browser.runtime.openOptionsPage();
-    case 'hide': {
-      const hidden = await send({ type: 'hide' });
-      if (!hidden) { target.title = t('hideRefused'); say(t('hideRefused')); }
-      return null;
-    }
     default:
       if (target.closest('.menu')) return menuAction(target.dataset.action);
       return null;

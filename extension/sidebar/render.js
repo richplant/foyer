@@ -16,7 +16,7 @@ import { tileColour } from '../lib/tiles.js';
 const STALE_MINUTES = String(STALE_AFTER_MS / 60000);
 
 const ENGLISH = {
-  hideToTray: 'Hide to tray', pageTools: 'Page tools', settings: 'Settings', reload: 'Reload', back: 'Back',
+  pageTools: 'Page tools', settings: 'Settings', reload: 'Reload', back: 'Back',
   copyAddress: 'Copy address', openExternal: 'Open in default browser', toggleMute: 'Mute or unmute this service',
   toggleNotify: 'Turn notifications on or off', staleHint: 'Not updated for $1 minutes', workspaces: 'Workspaces',
   a11yUnread: '$1 unread', a11yNew: 'new messages', a11yMuted: 'muted', a11yStale: 'not updated for $1 minutes',
@@ -73,19 +73,21 @@ function workspaceSwitcher(t, config, local, totals) {
 function toolbar(t) {
   // A disclosure (button + list of buttons), not an ARIA menu: Tab moves through it, Escape closes it.
   const menu = el('div', { className: 'menu', id: 'page-tools', hidden: true },
-    ...['reload', 'back', 'copyAddress', 'openExternal', 'toggleMute', 'toggleNotify']
+    // Settings is here for the icon rail, where the row shows only ⋯ (the list hides it again when the row has the ⚙ button).
+    ...['reload', 'back', 'copyAddress', 'openExternal', 'toggleMute', 'toggleNotify', 'settings']
       .map((a) => el('button', { type: 'button', dataset: { action: a } }, t(a))));
   return el('div', { className: 'toolbar' },
     el('button', { type: 'button', className: 'tool', title: t('pageTools'), 'aria-label': t('pageTools'), 'aria-expanded': 'false', 'aria-controls': 'page-tools', dataset: { action: 'tools' } }, '⋯'),
     el('button', { type: 'button', className: 'tool', title: t('settings'), 'aria-label': t('settings'), dataset: { action: 'settings' } }, '⚙'),
-    el('button', { type: 'button', className: 'tool', title: t('hideToTray'), 'aria-label': t('hideToTray'), dataset: { action: 'hide' } }, '⤓'),
     menu);
 }
 
-export function render(root, config, local, totals, activeServiceId, { icons = {}, siteIcons = {}, t = english } = {}) {
+export function render(root, config, local, totals, activeServiceId, { icons = {}, siteIcons = {}, t = english, dock = false } = {}) {
   const workspaceId = config.workspaces.some((w) => w.id === local.currentWorkspaceId) ? local.currentWorkspaceId : [...config.workspaces].sort(byOrder)[0].id;
   const view = { ...local, currentWorkspaceId: workspaceId };
   root.style.setProperty('--tile', `${iconSize(local)}px`);
+  // Room for Firefox's docked buttons in the toolbar row, only when the profile has the dock (see sidebar.css).
+  if (dock) root.dataset.dock = ''; else delete root.dataset.dock;
   const parts = [];
   if (workspacesVisible(config)) parts.push(workspaceSwitcher(t, config, view, totals));
 

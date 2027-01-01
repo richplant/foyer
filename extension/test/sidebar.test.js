@@ -140,13 +140,14 @@ test('names are inserted as text, never as markup', () => {
   assert.equal(root.querySelector(`.section[data-section-id="${ids.acme}"] .name`).textContent, '<img src=x onerror=alert(1)>');
 });
 
-test('toolbar has page tools and hide to tray, with translated labels', () => {
+test('toolbar has page tools and settings, with translated labels, and no hide button', () => {
   const { c, unread } = fixture();
   const root = draw(c, unread, {}, null, { t: (k) => `«${k}»` });
-  assert.equal(root.querySelector('[data-action="hide"]').title, '«hideToTray»');
+  assert.equal(root.querySelector('[data-action="settings"]').title, '«settings»');
+  assert.equal(root.querySelector('[data-action="hide"]'), null);
   assert.equal(root.querySelector('[data-action="tools"]').title, '«pageTools»');
   const items = [...root.querySelectorAll('.menu [data-action]')].map((x) => x.dataset.action);
-  assert.deepEqual(items, ['reload', 'back', 'copyAddress', 'openExternal', 'toggleMute', 'toggleNotify']);
+  assert.deepEqual(items, ['reload', 'back', 'copyAddress', 'openExternal', 'toggleMute', 'toggleNotify', 'settings']);
 });
 
 test('a service button names its unread state for screen readers, and the visual badge is hidden from them', () => {

@@ -7,13 +7,15 @@
  * profile's userChrome.css lets the sidebar go down to 48 px); grid above. */
 :root {
   --rail-max: 64px;
-  --bg: #1e1f24; --fg: #dddddd; --muted-fg: #9a9aa2; --line: #34363e; --focus: #4c9ffe;
+  --row-max: 140px; /* at this width and up, Foyer's buttons and the docked Firefox ones share one row (four 28 px tiles, 4 px apart, 6 px in from each edge) */
+  /* light-dark() follows color-scheme: both sides of the page's colours come from one place. */
+  --bg: light-dark(#f4f4f6, #1e1f24); --fg: light-dark(#1d1d22, #dddddd); --muted-fg: light-dark(#5f6068, #9a9aa2);
+  --line: light-dark(#d5d6db, #34363e); --focus: light-dark(#0b5cd5, #4c9ffe); /* 5.4:1 on the light background */
   --badge: #c62828; /* white text 5.6:1 */ --badge-muted: #6b6d75; --tile: 34px;
-  color-scheme: dark light;
+  color-scheme: light dark; /* follows prefers-color-scheme, until the page sets data-scheme from Foyer's own setting */
 }
-@media (prefers-color-scheme: light) {
-  :root { --bg: #f4f4f6; --fg: #1d1d22; --muted-fg: #5f6068; --line: #d5d6db; --focus: #0b5cd5; } /* 5.4:1 on the light background */
-}
+:root[data-scheme="light"] { color-scheme: light; }
+:root[data-scheme="dark"] { color-scheme: dark; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 12px system-ui, sans-serif; }
 body { container-type: inline-size; container-name: sidebar; }
@@ -54,10 +56,18 @@ button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; bor
 .menu[hidden] { display: none; }
 .menu button { text-align: start; padding: 6px 10px; border-radius: 5px; }
 .menu button:hover { background: var(--line); }
+.menu [data-action="settings"] { display: none; } /* the row has its own ⚙ button, except on the rail */
 .notice { margin: 8px; color: var(--muted-fg); }
 
 .drop-before { box-shadow: -3px 0 0 var(--focus); }
 .drop-after { box-shadow: 3px 0 0 var(--focus); }
+
+/* One row: the profile's userChrome.css docks Firefox's two buttons in the left half of this row (same
+ * breakpoint, 140 px, on #sidebar-box), so this row keeps to the right half. Each half spaces its two
+ * buttons evenly, which spaces all four evenly. Only when the host has said the dock exists. */
+@container sidebar (min-width: 140px) {
+  #root[data-dock] .toolbar { padding-inline: 50% 0; }
+}
 
 /* Rail: one icon per row, section tag instead of name, tools stacked. */
 @container sidebar (max-width: 63.98px) {
@@ -72,6 +82,8 @@ button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; bor
   .ws .name { display: none; }
   .ws .tag { display: inline; font-size: 9px; font-weight: 700; }
   .toolbar { flex-direction: column; align-items: center; }
+  .tool[data-action="settings"] { display: none; }
+  .menu [data-action="settings"] { display: block; }
   .menu { left: 100%; bottom: 6px; }
   .drop-before { box-shadow: 0 -3px 0 var(--focus); }
   .drop-after { box-shadow: 0 3px 0 var(--focus); }

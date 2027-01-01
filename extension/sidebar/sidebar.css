@@ -115,9 +115,9 @@ button.section-header:hover { background: var(--line); }
   .tool[data-action="settings"] { display: none; }
   .menu [data-action="settings"] { display: block; }
   /* Menus stay inside the rail: a page can't draw outside its own width, so they fill it and the labels wrap. */
-  .menu { left: 2px; right: 2px; padding: 2px; font-size: 11px; }
-  .group-menu { left: 2px; right: 2px; padding: 2px; font-size: 11px; }
-  .menu button { padding: 6px 2px; text-align: center; overflow-wrap: anywhere; }
+  .menu { left: 2px; right: 2px; padding: 2px; font-size: 10px; }
+  .group-menu { left: 2px; right: 2px; padding: 2px; font-size: 10px; }
+  .menu button { padding: 6px 1px; text-align: center; hyphens: auto; overflow-wrap: break-word; }
   .drop-before { box-shadow: 0 -3px 0 var(--focus); }
   .drop-after { box-shadow: 0 3px 0 var(--focus); }
 }

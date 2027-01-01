@@ -107,14 +107,17 @@ test('validateConfig requires extraIdps to be a list of domains', () => {
   assert.equal(validateConfig(bad).ok, false);
 });
 
-test('icon size is kept to 24–56 px in 2 px steps, 34 px by default', () => {
-  assert.equal(iconSize({}), 34);
-  assert.equal(iconSize({ iconSize: 'big' }), 34);
-  assert.equal(iconSize({ iconSize: 10 }), 24);
+test('icon size is kept to 32–56 px in 2 px steps, 44 px by default', () => {
+  assert.equal(iconSize({}), 44);
+  assert.equal(iconSize({ iconSize: 'big' }), 44);
+  assert.equal(iconSize({ iconSize: 10 }), 32);
   assert.equal(iconSize({ iconSize: 99 }), 56);
+  assert.equal(iconSize({ iconSize: 24 }), 32, 'a stored size below the new minimum is raised');
+  assert.equal(iconSize({ iconSize: 34 }), 34);
   assert.equal(iconSize({ iconSize: 41 }), 42);
   assert.equal(iconSize({ iconSize: 48 }), 48);
-  assert.equal(createLocalState(createEmptyConfig()).iconSize, 34);
+  assert.equal(createLocalState(createEmptyConfig()).iconSize, 44);
+  assert.equal(createLocalState(createEmptyConfig()).sidebarWidth, 76);
 });
 
 test('the global colour scheme is system, light or dark, and system by default', () => {

@@ -11,7 +11,7 @@
   /* light-dark() follows color-scheme: both sides of the page's colours come from one place. */
   --bg: light-dark(#f4f4f6, #1e1f24); --fg: light-dark(#1d1d22, #dddddd); --muted-fg: light-dark(#5f6068, #9a9aa2);
   --line: light-dark(#d5d6db, #34363e); --focus: light-dark(#0b5cd5, #4c9ffe); /* 5.4:1 on the light background */
-  --badge: #c62828; /* white text 5.6:1 */ --badge-muted: #6b6d75; --tile: 34px;
+  --badge: #c62828; /* white text 5.6:1 */ --badge-muted: #6b6d75; --tile: 44px;
   color-scheme: light dark; /* follows prefers-color-scheme, until the page sets data-scheme from Foyer's own setting */
 }
 :root[data-scheme="light"] { color-scheme: light; }
@@ -28,14 +28,14 @@ button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; bor
 .ws.on { opacity: 1; background: var(--line); }
 .ws .tag { display: none; }
 
-.sections { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 10px; }
+.sections { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 16px; }
 .section { border-left: 3px solid; padding-left: 7px; }
 .section-header { display: flex; align-items: center; gap: 6px; width: 100%; font-weight: 600; font-size: 11px; margin-bottom: 6px; white-space: nowrap; position: relative; }
 .section-header .name { overflow: hidden; text-overflow: ellipsis; }
 .section-header .tag { display: none; font-size: 9px; font-weight: 700; text-transform: uppercase; padding: 1px 4px; border-radius: 3px; color: #fff; }
 .section-header .badge { position: static; margin-left: auto; }
 .section.collapsed .section-header { opacity: .8; }
-.services { display: flex; flex-wrap: wrap; gap: 11px; }
+.services { display: flex; flex-wrap: wrap; gap: 12px; }
 
 .svc { position: relative; width: var(--tile); height: var(--tile); flex: none; border-radius: 9px; }
 .svc .tile, .svc img { display: flex; width: 100%; height: 100%; border-radius: 9px; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: calc(var(--tile) * 0.38); object-fit: cover; }

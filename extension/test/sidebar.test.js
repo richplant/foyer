@@ -202,7 +202,7 @@ test('a service shows its site icon when it has no custom icon; a custom icon wi
 
 test('tiles take this computer\'s icon size', () => {
   const { c, unread } = fixture();
-  assert.equal(draw(c, unread).style.getPropertyValue('--tile'), '34px');
+  assert.equal(draw(c, unread).style.getPropertyValue('--tile'), '44px');
   assert.equal(draw(c, unread, { iconSize: 48 }).style.getPropertyValue('--tile'), '48px');
   assert.equal(draw(c, unread, { iconSize: 999 }).style.getPropertyValue('--tile'), '56px');
 });

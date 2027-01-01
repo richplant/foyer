@@ -40,7 +40,7 @@ export function createEmptyConfig() {
 }
 
 /** Sidebar icon size, per computer (local state, not synced). */
-export const ICON_SIZE = { min: 24, max: 56, step: 2, default: 34 };
+export const ICON_SIZE = { min: 32, max: 56, step: 2, default: 44 };
 
 /** The local state's icon size, brought into range and onto a 2 px step. */
 export function iconSize(local) {
@@ -93,9 +93,16 @@ export function pruneServiceSchemes(local, config) {
   return Object.keys(kept).length === Object.keys(own).length ? local : { ...local, serviceScheme: kept };
 }
 
+/**
+ * A starting sidebar width that fits one default-size tile (44 px) in grid mode: the section's 8 px
+ * padding, 3 px border and 7 px indent on the left, 8 px on the right, so 70 px, plus 6 px to spare.
+ * Well over the 64 px rail threshold.
+ */
+export const SIDEBAR_WIDTH = 76;
+
 export function createLocalState(config) {
   return {
-    sidebarWidth: 64, collapsed: {}, currentWorkspaceId: config.workspaces[0]?.id ?? null, lastServiceByWorkspace: {},
+    sidebarWidth: SIDEBAR_WIDTH, collapsed: {}, currentWorkspaceId: config.workspaces[0]?.id ?? null, lastServiceByWorkspace: {},
     iconSize: ICON_SIZE.default, colourScheme: 'system', serviceScheme: {},
   };
 }

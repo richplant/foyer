@@ -40,7 +40,7 @@ test('the icon size slider saves locally, and controls keep keyboard focus acros
   for (let i = 0; i < 20; i += 1) await new Promise((r) => setImmediate(r));
   const slider = document.querySelector('input[type=range][name=iconSize]');
   assert.ok(slider, 'a slider named iconSize');
-  assert.equal([slider.min, slider.max, slider.step, slider.value].join(' '), '24 56 2 40');
+  assert.equal([slider.min, slider.max, slider.step, slider.value].join(' '), '32 56 2 40');
   assert.equal(slider.labels[0]?.textContent.includes(messages.iconSize.message), true);
   slider.value = '48';
   slider.dispatchEvent(new dom.window.Event('input'));

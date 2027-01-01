@@ -21,6 +21,8 @@ Protocol version: **1**.
 
 | type | fields | meaning |
 |---|---|---|
+| `hello` | `version`, `dock` | The answer to the extension's `hello`. `dock: true` means the profile's `userChrome.css` docks Firefox's buttons at the foot of the sidebar (the host and the stylesheet ship together), so the sidebar leaves room for them. A host that sends no `hello` (an older one) has no dock. |
+| `colourScheme` | `scheme` | The desktop's light/dark preference, `"light"`, `"dark"` or `null` when unknown, from the settings portal (`org.freedesktop.appearance` `color-scheme`). Sent after `hello` and on every change. The extension can't read it from a page, because Firefox's colour-scheme override changes what pages see. |
 | `trayAvailable` | `available` | Whether a StatusNotifierItem host took the icon. While `false`, the extension refuses to hide the window. When the port drops, the extension treats the tray as unavailable. |
 | `show` | `serviceId` or `null` | Bring the window back, switching to the service if one is given. The host raises the window first with an XDG activation token. |
 | `toggle` | | Show if hidden or unfocused, otherwise hide. |

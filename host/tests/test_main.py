@@ -117,3 +117,32 @@ async def test_a_broken_pipe_to_firefox_ends_the_host_cleanly():
     write_message(stdin, {"type": "hello", "version": 1})
     stdin.seek(0)
     await asyncio.wait_for(run(stdin, BrokenOut(), connect_bus=None), timeout=5)
+
+
+def test_hello_is_answered_with_the_dock_capability():
+    f = Fakes(); h = f.host()
+    h.handle({"type": "hello", "version": 1})
+    assert f.sent[0] == {"type": "hello", "version": 1, "dock": True}
+
+
+def test_hello_also_carries_the_desktop_colour_scheme_once_known():
+    f = Fakes(); h = f.host()
+    h.handle({"type": "hello", "version": 1})
+    assert f.sent[1] == {"type": "colourScheme", "scheme": None}
+    h.on_colour_scheme("dark")
+    assert f.sent[-1] == {"type": "colourScheme", "scheme": "dark"}
+    h.handle({"type": "hello", "version": 1})  # a reconnect
+    assert f.sent[-1] == {"type": "colourScheme", "scheme": "dark"}
+
+
+async def test_run_answers_hello_over_the_pipe():
+    stdin = io.BytesIO()
+    write_message(stdin, {"type": "hello", "version": 1})
+    stdin.seek(0)
+    stdout = io.BytesIO()
+    await asyncio.wait_for(run(stdin, stdout, connect_bus=None), timeout=5)
+    stdout.seek(0)
+    messages = []
+    while (m := read_message(stdout)) is not None:
+        messages.append(m)
+    assert {"type": "hello", "version": 1, "dock": True} in messages

@@ -47,6 +47,18 @@ Steps:
 4. If an importer should recognise it, add its Ferdium recipe id to the `RECIPES` map in `extension/lib/imports/ferdium.js`, or its host to `extension/lib/imports/guess.js`.
 5. Run `npm test` and `npm run lint`, and set `verified` to today's date once it works against the real service.
 
+## Keeping Firefox up to date
+
+The Flatpak downloads Firefox from Mozilla when it is installed, at the version pinned in
+`packaging/io.github.richplant.Foyer.yml`. Every Monday the *Flatpak updates* workflow checks
+for a newer Firefox, and for newer versions of the pinned Python modules, and opens a pull
+request for each, then starts CI on those pull requests (a pull request the workflow opens
+doesn't start it by itself). Merging it and cutting a release ships the new Firefox; the
+extension hasn't changed, so the release needs no signing.
+
+The workflow needs the repository setting *Allow GitHub Actions to create and approve pull
+requests* (Settings → Actions → General).
+
 ## Commits and pull requests
 
 - Conventional Commits (`feat(extension): …`, `fix(host): …`), UK English.

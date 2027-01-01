@@ -165,10 +165,24 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     }
   }
 
-  /** Messages from the sidebar and settings pages (no sender.tab) and from the content script (sender.tab). */
+  async function activeServiceId() {
+    const [w] = await browser.windows.getAll({ windowTypes: ['normal'] });
+    if (!w) return null;
+    const [tab] = await browser.tabs.query({ windowId: w.id, active: true });
+    return (tab && serviceIdForTab(tab.id)) ?? null;
+  }
+
+  async function withServiceTab(serviceId, fn) {
+    const m = state.mapping[serviceId];
+    if (!m) return null;
+    return (await fn(m.tabId)) ?? null;
+  }
+
+  /** Messages from Foyer's own pages (sidebar, settings) and from the content script in web pages. */
   async function onMessage(msg, sender) {
     if (sender?.id !== browser.runtime.id) throw new Error('not-allowed');
-    const fromPage = Boolean(sender.tab);
+    // Foyer's own pages (sidebar, settings, even when open in a tab) have an extension URL; content scripts have the web page's.
+    const fromPage = !(typeof sender.url === 'string' && sender.url.startsWith(browser.runtime.getURL('')));
     if (msg?.type === 'probeConfig' && fromPage) {
       await ready;
       const id = serviceIdForTab(sender.tab.id);
@@ -181,16 +195,18 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     await ready;
     switch (msg?.type) {
       case 'getState':
-        return { config: state.config, icons: state.icons, local: state.local, totals: totals(), workspacesVisible: workspacesVisible(state.config), trayAvailable: state.trayAvailable };
+        return { activeServiceId: await activeServiceId(), config: state.config, icons: state.icons, local: state.local, totals: totals(), workspacesVisible: workspacesVisible(state.config), trayAvailable: state.trayAvailable };
       case 'switchTo': return switchTo(msg.serviceId);
       case 'saveConfig': return saveConfig(msg.config, msg.icons ?? state.icons);
       case 'setLocal': return setLocal(msg.patch ?? {});
       case 'hide': return window.hide();
-      case 'reloadService': {
-        const m = state.mapping[msg.serviceId];
-        if (m) await browser.tabs.reload?.(m.tabId);
-        return null;
-      }
+      case 'reloadService': return withServiceTab(msg.serviceId, (tabId) => browser.tabs.reload(tabId));
+      case 'goBack': return withServiceTab(msg.serviceId, (tabId) => browser.tabs.goBack(tabId));
+      case 'currentUrl': return withServiceTab(msg.serviceId, async (tabId) => (await browser.tabs.get(tabId)).url);
+      case 'openServiceExternally':
+        return withServiceTab(msg.serviceId, async (tabId) => {
+          native.send({ type: 'openExternal', url: (await browser.tabs.get(tabId)).url });
+        });
       default: throw new Error(`unknown-message:${msg?.type}`);
     }
   }
@@ -206,6 +222,7 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
       navigation.onTabRemoved(tabId);
       if (!info?.isWindowClosing && serviceIdForTab(tabId)) enqueue(reconcileNow);
     });
+    browser.tabs.onActivated.addListener(() => broadcast({ type: 'changed' }));
     browser.tabs.onUpdated.addListener((tabId, change) => {
       if (change?.status === 'loading') { const id = serviceIdForTab(tabId); if (id) state.baselined.delete(id); }
     });

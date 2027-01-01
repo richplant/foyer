@@ -1,0 +1,77 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/* The layout follows the sidebar's own width (container queries).
+ * Rail below 64 px (--rail-max, from the 2027-01-01 width spike: the
+ * profile's userChrome.css lets the sidebar go down to 48 px); grid above. */
+:root {
+  --rail-max: 64px;
+  --bg: #1e1f24; --fg: #dddddd; --muted-fg: #9a9aa2; --line: #34363e;
+  --badge: #e5383b; --badge-muted: #6b6d75; --tile: 34px;
+  color-scheme: dark light;
+}
+@media (prefers-color-scheme: light) {
+  :root { --bg: #f4f4f6; --fg: #1d1d22; --muted-fg: #5f6068; --line: #d5d6db; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 12px system-ui, sans-serif; }
+body { container-type: inline-size; container-name: sidebar; }
+#root { display: flex; flex-direction: column; height: 100%; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+button:focus-visible { outline: 2px solid #4c9ffe; outline-offset: 2px; border-radius: 6px; }
+
+.workspaces { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-bottom: 1px solid var(--line); }
+.ws { position: relative; border-bottom: 3px solid transparent; padding: 2px 6px; border-radius: 4px; opacity: .7; }
+.ws.on { opacity: 1; background: var(--line); }
+.ws .tag { display: none; }
+
+.sections { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 10px; }
+.section { border-left: 3px solid; padding-left: 7px; }
+.section-header { display: flex; align-items: center; gap: 6px; width: 100%; font-weight: 600; font-size: 11px; margin-bottom: 6px; white-space: nowrap; position: relative; }
+.section-header .name { overflow: hidden; text-overflow: ellipsis; }
+.section-header .tag { display: none; font-size: 9px; font-weight: 700; text-transform: uppercase; padding: 1px 4px; border-radius: 3px; color: #fff; }
+.section-header .badge { position: static; margin-left: auto; }
+.section.collapsed .section-header { opacity: .8; }
+.services { display: flex; flex-wrap: wrap; gap: 11px; }
+
+.svc { position: relative; width: var(--tile); height: var(--tile); flex: none; border-radius: 9px; }
+.svc .tile, .svc img { display: flex; width: 100%; height: 100%; border-radius: 9px; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 13px; object-fit: cover; }
+.svc.on { outline: 2px solid var(--fg); outline-offset: 2px; }
+.svc .mark { position: absolute; left: -4px; bottom: -4px; min-width: 14px; height: 14px; padding: 0 2px; border-radius: 4px; background: var(--bg); color: var(--fg); border: 1px solid var(--line); font-size: 9px; font-weight: 700; line-height: 12px; text-align: center; }
+
+.badge { position: absolute; top: -6px; right: -8px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; border: 2px solid var(--bg); background: var(--badge); color: #fff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.badge.dot { min-width: 0; width: 10px; height: 10px; top: -3px; right: -3px; padding: 0; }
+.badge.muted { background: var(--badge-muted); }
+.badge.stale { box-shadow: 0 0 0 2px #d69e2e; }
+.badge.stale:empty { background: transparent; border-style: dashed; border-color: #d69e2e; }
+
+.toolbar { position: relative; display: flex; gap: 4px; justify-content: space-around; padding: 6px; border-top: 1px solid var(--line); }
+.tool { width: 28px; height: 28px; border-radius: 6px; font-size: 15px; color: var(--muted-fg); }
+.tool:hover { background: var(--line); color: var(--fg); }
+.menu { position: absolute; bottom: 40px; left: 6px; z-index: 2; display: flex; flex-direction: column; min-width: 200px; padding: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / .35); }
+.menu[hidden] { display: none; }
+.menu button { text-align: start; padding: 6px 10px; border-radius: 5px; }
+.menu button:hover { background: var(--line); }
+.notice { margin: 8px; color: var(--muted-fg); }
+
+.drop-before { box-shadow: -3px 0 0 #4c9ffe; }
+.drop-after { box-shadow: 3px 0 0 #4c9ffe; }
+
+/* Rail: one icon per row, section tag instead of name, tools stacked. */
+@container sidebar (max-width: 63.98px) {
+  .sections { padding: 6px 0; align-items: center; }
+  .section { border-left: 0; padding-left: 0; display: flex; flex-direction: column; align-items: center; }
+  .section-header { justify-content: center; }
+  .section-header .name { display: none; }
+  .section-header .tag { display: inline; }
+  .section-header .badge { display: none; }
+  .services { flex-direction: column; align-items: center; }
+  .workspaces { flex-direction: column; align-items: center; padding: 6px 0; }
+  .ws .name { display: none; }
+  .ws .tag { display: inline; font-size: 9px; font-weight: 700; }
+  .toolbar { flex-direction: column; align-items: center; }
+  .menu { left: 100%; bottom: 6px; }
+  .drop-before { box-shadow: 0 -3px 0 #4c9ffe; }
+  .drop-after { box-shadow: 0 3px 0 #4c9ffe; }
+}

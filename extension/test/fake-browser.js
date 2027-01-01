@@ -118,6 +118,7 @@ export function createFakeBrowser() {
       if (!t) throw new Error(`no tab ${id}`);
       if (info.active) for (const o of tabs.filter((x) => x.windowId === t.windowId)) o.active = false;
       Object.assign(t, info);
+      if (info.active) b.tabs.onActivated.fire({ tabId: t.id, windowId: t.windowId });
       return clone(t);
     },
     async remove(ids) {
@@ -129,11 +130,15 @@ export function createFakeBrowser() {
         b.tabs.onRemoved.fire(id, { windowId: t.windowId, isWindowClosing: false });
       }
     },
-    onCreated: event(), onRemoved: event(), onUpdated: event(),
+    async reload(id) { const t = tabs.find((x) => x.id === id); t.reloaded = (t.reloaded ?? 0) + 1; },
+    async goBack(id) { const t = tabs.find((x) => x.id === id); t.wentBack = (t.wentBack ?? 0) + 1; },
+    onCreated: event(), onRemoved: event(), onUpdated: event(), onActivated: event(),
   };
 
   b.runtime = {
     id: 'foyer@richplant.github.io',
+    getURL: (path = '') => `moz-extension://00000000-0000-4000-8000-000000000000/${path}`,
+    openOptionsPage: async () => {},
     onMessage: event(),
     async sendMessage(m) { sidebarMessages.push(clone(m)); },
     connectNative(name) {

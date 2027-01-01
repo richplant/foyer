@@ -257,7 +257,7 @@ test('a page cannot change settings through the content-script channel', async (
   const b = createFakeBrowser();
   const { config, ids } = fixture();
   const app = await boot(b, config);
-  const sender = { id: b.runtime.id, tab: { id: tabOf(app, ids.A) } };
+  const sender = { id: b.runtime.id, tab: { id: tabOf(app, ids.A) }, url: 'https://teams.cloud.microsoft/' };
   const [reply] = b.runtime.onMessage.fire({ type: 'saveConfig', config: createEmptyConfig(), icons: {} }, sender);
   await assert.rejects(reply, /not-allowed/);
   assert.equal(app.state.config.services.length, 4);
@@ -305,4 +305,44 @@ test('only web, mail and phone links are handed to the host', async () => {
   const [result] = b.webRequest.onBeforeRequest.fire({ type: 'main_frame', tabId: tabA.id, cookieStoreId: tabA.cookieStoreId, url: 'file:///etc/passwd' });
   assert.deepEqual(result, { cancel: true });
   assert.equal(b._.hostInbox().filter((m) => m.type === 'openExternal').length, 0);
+});
+
+test('page tools act on the service tab', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const app = await boot(b, config);
+  const sidebar = { id: b.runtime.id, url: b.runtime.getURL('sidebar/sidebar.html') };
+  const tab = b._.tabs.find((t) => t.id === tabOf(app, ids.B));
+  tab.url = 'https://mail.google.com/mail/u/0/#inbox/abc';
+  const send = (msg) => b.runtime.onMessage.fire(msg, sidebar)[0];
+  await send({ type: 'reloadService', serviceId: ids.B });
+  await send({ type: 'goBack', serviceId: ids.B });
+  assert.equal(tab.reloaded, 1);
+  assert.equal(tab.wentBack, 1);
+  assert.equal(await send({ type: 'currentUrl', serviceId: ids.B }), 'https://mail.google.com/mail/u/0/#inbox/abc');
+  await send({ type: 'openServiceExternally', serviceId: ids.B });
+  assert.deepEqual(b._.hostInbox().filter((m) => m.type === 'openExternal').at(-1), { type: 'openExternal', url: 'https://mail.google.com/mail/u/0/#inbox/abc' });
+});
+
+test('the sidebar is told which service is showing', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const app = await boot(b, config);
+  await app.switchTo(ids.C);
+  b._.sidebarMessages.length = 0;
+  await b.tabs.update(tabOf(app, ids.A), { active: true });
+  assert.ok(b._.sidebarMessages.some((m) => m.type === 'changed'));
+  const [reply] = b.runtime.onMessage.fire({ type: 'getState' }, { id: b.runtime.id, url: b.runtime.getURL('sidebar/sidebar.html') });
+  assert.equal((await reply).activeServiceId, ids.A);
+});
+
+test('the settings page, open in a tab, may save the config', async () => {
+  const b = createFakeBrowser();
+  const { config } = fixture();
+  const app = await boot(b, config);
+  const settings = b._.addTab({ url: b.runtime.getURL('settings/settings.html') });
+  const sender = { id: b.runtime.id, tab: { id: settings.id }, url: settings.url };
+  const next = addService(config, { sectionId: config.sections[0].id, name: 'Service S', type: 'slack', url: 'https://s.slack.com/' });
+  await b.runtime.onMessage.fire({ type: 'saveConfig', config: next.config }, sender)[0];
+  assert.equal(app.state.config.services.length, 5);
 });

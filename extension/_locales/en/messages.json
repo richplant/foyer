@@ -1,4 +1,47 @@
 {
-  "extName": { "message": "Foyer" },
-  "extDescription": { "message": "Your messaging and email services, grouped by client, in one sidebar." }
+  "extName": {
+    "message": "Foyer"
+  },
+  "extDescription": {
+    "message": "Your messaging and email services, grouped by client, in one sidebar."
+  },
+  "hideToTray": {
+    "message": "Hide to tray"
+  },
+  "hideRefused": {
+    "message": "There is no tray icon to bring Foyer back from, so it stays open."
+  },
+  "pageTools": {
+    "message": "Page tools"
+  },
+  "settings": {
+    "message": "Settings"
+  },
+  "reload": {
+    "message": "Reload"
+  },
+  "back": {
+    "message": "Back"
+  },
+  "copyAddress": {
+    "message": "Copy address"
+  },
+  "openExternal": {
+    "message": "Open in default browser"
+  },
+  "toggleMute": {
+    "message": "Mute or unmute this service"
+  },
+  "toggleNotify": {
+    "message": "Turn notifications on or off"
+  },
+  "staleHint": {
+    "message": "Not updated for 10 minutes"
+  },
+  "workspaces": {
+    "message": "Workspaces"
+  },
+  "emptySidebar": {
+    "message": "No services yet. Open Settings to add some."
+  }
 }

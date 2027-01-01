@@ -1,0 +1,150 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+import { createEmptyConfig, createLocalState, addWorkspace, addSection, addService, updateEntity } from '../lib/config.js';
+import { computeTotals } from '../lib/totals.js';
+
+let render;
+before(async () => {
+  const dom = new JSDOM('<!doctype html><body></body>');
+  globalThis.document = dom.window.document;
+  ({ render } = await import('../sidebar/render.js'));
+});
+
+/** Workspace "Work": section Acme (Teams 3, Outlook 12, Slack dot), section Globex (Infra). */
+function fixture() {
+  let c = createEmptyConfig();
+  const ws = c.workspaces[0].id;
+  c = updateEntity(c, 'workspace', ws, { name: 'Work', tag: 'WORK' });
+  const acme = addSection(c, { workspaceId: ws, name: 'Acme', tag: 'ACM', colour: '#2b6cb0' }); c = acme.config;
+  const globex = addSection(c, { workspaceId: ws, name: 'Globex', tag: 'GLX', colour: '#38a169' }); c = globex.config;
+  const ids = { ws, acme: acme.id, globex: globex.id };
+  for (const [k, sec, name, type, mark] of [['t', acme.id, 'Acme Teams', 'teams', null], ['o', acme.id, 'Acme Mail', 'outlook', null], ['s', acme.id, 'Acme Slack', 'slack', null], ['i', globex.id, 'Acme Infra', 'slack', 'I']]) {
+    const r = addService(c, { sectionId: sec, name, type, url: 'https://example.com/', mark }); c = r.config; ids[k] = r.id;
+  }
+  const unread = { [ids.t]: { count: 3, dot: false, stale: false }, [ids.o]: { count: 12, dot: false, stale: false }, [ids.s]: { count: null, dot: true, stale: false } };
+  return { c, ids, unread };
+}
+
+function draw(c, unread, localPatch = {}, active = null, opts = {}) {
+  const root = document.createElement('div');
+  const local = { ...createLocalState(c), ...localPatch };
+  render(root, c, local, computeTotals(c, unread), active, opts);
+  return root;
+}
+
+test('single workspace renders no switcher', () => {
+  const { c, unread } = fixture();
+  assert.equal(draw(c, unread).querySelector('.workspaces'), null);
+});
+
+test('two workspaces render a switcher with per-workspace totals', () => {
+  const { c: c0, ids, unread } = fixture();
+  const home = addWorkspace(c0, { name: 'Home', tag: 'HOME', colour: '#805ad5' });
+  let c = home.config;
+  const me = addSection(c, { workspaceId: home.id, name: 'Me', tag: 'ME', colour: '#38a169' }); c = me.config;
+  const d = addService(c, { sectionId: me.id, name: 'Chat', type: 'whatsapp', url: 'https://web.whatsapp.com/' }); c = d.config;
+  const root = draw(c, { ...unread, [ids.o]: { count: 1, dot: false, stale: false }, [d.id]: { count: 1, dot: false, stale: false } });
+  const chips = [...root.querySelectorAll('.workspaces .ws')];
+  assert.equal(chips.length, 2);
+  assert.deepEqual(chips.map((x) => x.querySelector('.badge')?.textContent), ['4', '1']);
+  assert.ok(chips[0].classList.contains('on'));
+});
+
+test('only the current workspace sections are shown', () => {
+  const { c: c0, unread } = fixture();
+  const home = addWorkspace(c0, { name: 'Home', tag: 'HOME', colour: '#805ad5' });
+  const c = addSection(home.config, { workspaceId: home.id, name: 'Me', tag: 'ME', colour: '#38a169' }).config;
+  const root = draw(c, unread, { currentWorkspaceId: home.id });
+  assert.deepEqual([...root.querySelectorAll('.section .name')].map((x) => x.textContent), ['Me']);
+});
+
+test('collapsed section renders header with total only', () => {
+  const { c, ids, unread } = fixture();
+  const root = draw(c, unread, { collapsed: { [ids.acme]: true } });
+  const sec = root.querySelector(`.section[data-section-id="${ids.acme}"]`);
+  assert.equal(sec.querySelectorAll('.svc').length, 0);
+  assert.equal(sec.querySelector('.section-header .badge').textContent, '15');
+  assert.equal(sec.querySelector('.section-header').getAttribute('aria-expanded'), 'false');
+});
+
+test('section header shows name and rail tag', () => {
+  const { c, ids, unread } = fixture();
+  const header = draw(c, unread).querySelector(`.section[data-section-id="${ids.acme}"] .section-header`);
+  assert.equal(header.querySelector('.name').textContent, 'Acme');
+  assert.equal(header.querySelector('.tag').textContent, 'ACM');
+});
+
+test('service shows mark and hover name', () => {
+  const { c, ids, unread } = fixture();
+  const btn = draw(c, unread).querySelector(`.svc[data-service-id="${ids.i}"]`);
+  assert.equal(btn.title, 'Acme Infra');
+  assert.equal(btn.querySelector('.mark').textContent, 'I');
+  assert.equal(btn.getAttribute('aria-label'), 'Acme Infra');
+});
+
+test('counts over 99 are capped', () => {
+  const { c, ids, unread } = fixture();
+  const root = draw(c, { ...unread, [ids.o]: { count: 250, dot: false, stale: false } });
+  assert.equal(root.querySelector(`.svc[data-service-id="${ids.o}"] .badge`).textContent, '99+');
+});
+
+test('muted badge is grey', () => {
+  const { c: c0, ids, unread } = fixture();
+  const c = updateEntity(c0, 'service', ids.t, { muted: true });
+  const badge = draw(c, unread).querySelector(`.svc[data-service-id="${ids.t}"] .badge`);
+  assert.ok(badge.classList.contains('muted'));
+  assert.equal(badge.textContent, '3');
+});
+
+test('dot-only service shows a dot', () => {
+  const { c, ids, unread } = fixture();
+  const badge = draw(c, unread).querySelector(`.svc[data-service-id="${ids.s}"] .badge`);
+  assert.ok(badge.classList.contains('dot'));
+  assert.equal(badge.textContent, '');
+});
+
+test('a service with nothing unread shows no badge', () => {
+  const { c, ids, unread } = fixture();
+  assert.equal(draw(c, unread).querySelector(`.svc[data-service-id="${ids.i}"] .badge`), null);
+});
+
+test('stale service shows the stale marker', () => {
+  const { c, ids, unread } = fixture();
+  const root = draw(c, { ...unread, [ids.i]: { count: 0, dot: false, stale: true } });
+  assert.ok(root.querySelector(`.svc[data-service-id="${ids.i}"] .badge.stale`));
+});
+
+test('the active service is marked', () => {
+  const { c, ids, unread } = fixture();
+  const btn = draw(c, unread, {}, ids.o).querySelector(`.svc[data-service-id="${ids.o}"]`);
+  assert.ok(btn.classList.contains('on'));
+  assert.equal(btn.getAttribute('aria-current'), 'page');
+});
+
+test('a custom icon replaces the letter tile', () => {
+  const { c: c0, ids, unread } = fixture();
+  const c = updateEntity(c0, 'service', ids.t, { iconRef: 'i1' });
+  const btn = draw(c, unread, {}, null, { icons: { i1: 'data:image/png;base64,AAAA' } }).querySelector(`.svc[data-service-id="${ids.t}"]`);
+  assert.equal(btn.querySelector('img').getAttribute('src'), 'data:image/png;base64,AAAA');
+});
+
+test('names are inserted as text, never as markup', () => {
+  const { c: c0, ids, unread } = fixture();
+  const c = updateEntity(c0, 'section', ids.acme, { name: '<img src=x onerror=alert(1)>' });
+  const root = draw(c, unread);
+  assert.equal(root.querySelectorAll('img').length, 0);
+  assert.equal(root.querySelector(`.section[data-section-id="${ids.acme}"] .name`).textContent, '<img src=x onerror=alert(1)>');
+});
+
+test('toolbar has page tools and hide to tray, with translated labels', () => {
+  const { c, unread } = fixture();
+  const root = draw(c, unread, {}, null, { t: (k) => `«${k}»` });
+  assert.equal(root.querySelector('[data-action="hide"]').title, '«hideToTray»');
+  assert.equal(root.querySelector('[data-action="tools"]').title, '«pageTools»');
+  const items = [...root.querySelectorAll('.menu [data-action]')].map((x) => x.dataset.action);
+  assert.deepEqual(items, ['reload', 'back', 'copyAddress', 'openExternal', 'toggleMute', 'toggleNotify']);
+});

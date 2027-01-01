@@ -1,0 +1,119 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/** Wires the sidebar's events to the background. Drawing is in render.js. */
+import { render } from './render.js';
+import { applyDrop } from './drop.js';
+import { updateEntity } from '../lib/config.js';
+
+const root = document.getElementById('root');
+const t = (key) => browser.i18n.getMessage(key) || key;
+const send = (message) => browser.runtime.sendMessage(message);
+let view = null;
+let drag = null;
+
+async function refresh() {
+  view = await send({ type: 'getState' });
+  render(root, view.config, view.local, view.totals, view.activeServiceId, { icons: view.icons, t });
+  if (view.config.services.length === 0) {
+    const p = document.createElement('p');
+    p.className = 'notice';
+    p.textContent = t('emptySidebar');
+    root.querySelector('.sections').append(p);
+  }
+}
+
+function closeMenu() { root.querySelector('.menu')?.setAttribute('hidden', ''); }
+
+async function menuAction(action) {
+  closeMenu();
+  const id = view.activeServiceId;
+  if (!id) return;
+  const service = view.config.services.find((s) => s.id === id);
+  switch (action) {
+    case 'reload': return send({ type: 'reloadService', serviceId: id });
+    case 'back': return send({ type: 'goBack', serviceId: id });
+    case 'copyAddress': {
+      const url = await send({ type: 'currentUrl', serviceId: id });
+      if (url) await navigator.clipboard.writeText(url);
+      return null;
+    }
+    case 'openExternal': return send({ type: 'openServiceExternally', serviceId: id });
+    case 'toggleMute': return send({ type: 'saveConfig', config: updateEntity(view.config, 'service', id, { muted: !service.muted }) });
+    case 'toggleNotify': return send({ type: 'saveConfig', config: updateEntity(view.config, 'service', id, { notificationsEnabled: !service.notificationsEnabled }) });
+    default: return null;
+  }
+}
+
+root.addEventListener('click', async (e) => {
+  const target = e.target.closest('button');
+  if (!target || !view) return;
+  if (target.matches('.svc')) return send({ type: 'switchTo', serviceId: target.dataset.serviceId });
+  if (target.matches('.ws')) {
+    const wsId = target.dataset.workspaceId;
+    await send({ type: 'setLocal', patch: { currentWorkspaceId: wsId } });
+    const last = view.local.lastServiceByWorkspace?.[wsId];
+    if (last) await send({ type: 'switchTo', serviceId: last });
+    return null;
+  }
+  if (target.matches('.section-header')) {
+    const id = target.dataset.sectionId;
+    return send({ type: 'setLocal', patch: { collapsed: { ...view.local.collapsed, [id]: !view.local.collapsed?.[id] } } });
+  }
+  switch (target.dataset.action) {
+    case 'tools': { const m = root.querySelector('.menu'); m.toggleAttribute('hidden'); m.querySelector('button')?.focus(); return null; }
+    case 'settings': return browser.runtime.openOptionsPage();
+    case 'hide': {
+      const hidden = await send({ type: 'hide' });
+      if (!hidden) target.title = t('hideRefused');
+      return null;
+    }
+    default:
+      if (target.closest('.menu')) return menuAction(target.dataset.action);
+      return null;
+  }
+});
+
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+document.addEventListener('click', (e) => { if (!e.target.closest('.toolbar')) closeMenu(); });
+
+function dropInfo(e) {
+  const el = e.target.closest('.svc, .section-header');
+  if (!el) return null;
+  const rect = el.getBoundingClientRect();
+  const flow = getComputedStyle(el.parentElement).flexDirection;
+  const after = flow === 'column' ? e.clientY > rect.top + rect.height / 2 : e.clientX > rect.left + rect.width / 2;
+  return el.matches('.svc') ? { el, kind: 'service', id: el.dataset.serviceId, after } : { el, kind: 'section', id: el.dataset.sectionId, after };
+}
+
+function clearMarks() { for (const x of root.querySelectorAll('.drop-before, .drop-after')) x.classList.remove('drop-before', 'drop-after'); }
+
+root.addEventListener('dragstart', (e) => {
+  const el = e.target.closest('.svc, .section-header');
+  if (!el) return;
+  drag = el.matches('.svc') ? { kind: 'service', id: el.dataset.serviceId } : { kind: 'section', id: el.dataset.sectionId };
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', drag.id);
+});
+root.addEventListener('dragover', (e) => {
+  const info = drag && dropInfo(e);
+  if (!info) return;
+  e.preventDefault();
+  clearMarks();
+  info.el.classList.add(info.after ? 'drop-after' : 'drop-before');
+});
+root.addEventListener('dragleave', clearMarks);
+root.addEventListener('drop', async (e) => {
+  const info = drag && dropInfo(e);
+  clearMarks();
+  if (!info) return;
+  e.preventDefault();
+  const next = applyDrop(view.config, drag, info);
+  drag = null;
+  if (next) await send({ type: 'saveConfig', config: next });
+});
+root.addEventListener('dragend', () => { drag = null; clearMarks(); });
+
+browser.runtime.onMessage.addListener((m) => { if (m?.type === 'changed') refresh(); });
+refresh();

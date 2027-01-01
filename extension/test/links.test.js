@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classify, isSignInPage, siteOf } from '../lib/links.js';
+import { classify, isSignInPage, siteOf, iconPageAllowed } from '../lib/links.js';
 import { getRule } from '../lib/unread.js';
 
 const outlook = { url: 'https://outlook.cloud.microsoft/mail/', extraIdps: [] };
@@ -46,4 +46,14 @@ test('sign-in pages are known hosts or the service\'s own extra sign-in domains'
     assert.equal(isSignInPage(url, service), false, url);
   }
   assert.equal(siteOf('https://a.b.example.co.uk/x'), 'example.co.uk');
+});
+
+test('icons may come from any page but a sign-in page, unless the service\'s own address is on that host', () => {
+  const outlook = { url: 'https://outlook.live.com/mail/', extraIdps: [] };
+  assert.equal(iconPageAllowed('https://outlook.live.com/mail/0/', outlook), true);
+  assert.equal(iconPageAllowed('https://outlook.office.com/mail/', outlook), true, 'the site it settles on');
+  assert.equal(iconPageAllowed('https://login.live.com/oauth20', outlook), false, 'a sign-in page on the same site');
+  assert.equal(iconPageAllowed('https://accounts.google.com/', outlook), false);
+  assert.equal(iconPageAllowed('https://acme.okta.com/home', { url: 'https://acme.okta.com/', extraIdps: [] }), true, 'the service is the sign-in host');
+  assert.equal(iconPageAllowed('not a url', outlook), false);
 });

@@ -9,9 +9,11 @@
  *
  * The page's largest declared icon is preferred over the tab's favicon, which
  * is usually 16–32 px. Each icon remembers the site (registrable domain) it
- * came from, so an icon from another site replaces it whatever its size, and
- * the service's configured site (`base`), so prune() drops it when the
- * service's address moves to another site.
+ * came from and the service's configured site (`base`). An icon from the
+ * configured site is kept over any from another site (so a service moving
+ * between two sites doesn't flip its icon); otherwise an icon from another
+ * site replaces it whatever its size. prune() drops it when the service's
+ * address moves to another site.
  */
 
 export const MAX_ICON_BYTES = 128 * 1024;
@@ -93,6 +95,12 @@ export function createSiteIcons(browser, { fetch = globalThis.fetch, log = conso
     return data ? { data: await shrink(data) } : {};
   }
 
+  /** False if the kept icon came from the configured site and `site` is another one. */
+  const mayTake = (serviceId, site, base) => {
+    const had = icons[serviceId];
+    return !had || had.site === site || had.site !== (had.base ?? base);
+  };
+
   async function keep(serviceId, from, size, site, base, data) {
     icons[serviceId] = { from, size, site, base, data };
     await save();
@@ -105,7 +113,7 @@ export function createSiteIcons(browser, { fetch = globalThis.fetch, log = conso
    * is kept. Resolves true if the stored icon changed.
    */
   async function capture(serviceId, url, site, base = site) {
-    if (!serviceId || !url) return false;
+    if (!serviceId || !url || !mayTake(serviceId, site, base)) return false;
     const had = icons[serviceId];
     if (had && had.site === site && (had.from === url || (had.size ?? 0) >= SHARP)) return false;
     const { data } = await read(url);
@@ -118,7 +126,7 @@ export function createSiteIcons(browser, { fetch = globalThis.fetch, log = conso
    * can be read. Resolves true if the stored icon changed.
    */
   async function captureFromPage(serviceId, candidates, site, base = site) {
-    if (!serviceId || !Array.isArray(candidates)) return false;
+    if (!serviceId || !Array.isArray(candidates) || !mayTake(serviceId, site, base)) return false;
     const list = candidates
       .filter((c) => c && typeof c.href === 'string' && /^(https?|data):/i.test(c.href) && Number.isFinite(c.size))
       .sort((a, b) => b.size - a.size)

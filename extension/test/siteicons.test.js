@@ -120,16 +120,16 @@ test('bad candidate lists are ignored', async () => {
 });
 
 test('an icon from another site replaces the kept one, whatever its size; prune drops icons whose site changed', async () => {
-  const fetch = fakeFetch({ 'https://idp.example/touch.png': { type: 'image/png', body: png }, 'https://app.example/f.png': { type: 'image/png', body: png } });
+  const fetch = fakeFetch({ 'https://idp.example/touch.png': { type: 'image/png', body: png }, 'https://app.example/f.png': { type: 'image/png', body: png }, 'https://learned.example/f.png': { type: 'image/png', body: png } });
   const icons = createSiteIcons({ storage: storage() }, { fetch, log: () => {} });
   await icons.load();
   await icons.captureFromPage('svc1', [{ href: 'https://idp.example/touch.png', size: 180 }], 'idp.example', 'app.example');
   assert.equal(await icons.capture('svc1', 'https://app.example/f.png', 'app.example', 'app.example'), true, 'a page on another site replaces it');
   assert.equal(await icons.prune({ svc1: 'app.example' }), false);
-  await icons.capture('svc1', 'https://learned.example/f.png', 'learned.example', 'app.example');
-  assert.equal(await icons.prune({ svc1: 'app.example' }), false, 'an icon from the site the service settled on stays');
-  assert.equal(await icons.prune({ svc1: 'elsewhere.example' }), true, 'the service\'s address moved to another site');
-  assert.deepEqual(icons.all(), {});
+  await icons.capture('svc2', 'https://learned.example/f.png', 'learned.example', 'app.example');
+  assert.equal(await icons.prune({ svc1: 'app.example', svc2: 'app.example' }), false, 'an icon from the site the service settled on stays');
+  assert.equal(await icons.prune({ svc1: 'elsewhere.example', svc2: 'app.example' }), true, 'the service\'s address moved to another site');
+  assert.deepEqual(Object.keys(icons.all()), ['svc2']);
 });
 
 test('a candidate list where every fetch failed is tried again next time', async () => {
@@ -210,4 +210,14 @@ test('shrinkImage keeps a small icon, and one it cannot decode, as it is', async
   const logged = [];
   try { assert.equal(await shrinkImage('data:image/svg+xml;base64,AA==', (...a) => logged.push(a)), 'data:image/svg+xml;base64,AA=='); } finally { broken.restore(); }
   assert.equal(logged.length, 1, 'a failure is logged');
+});
+
+test('an icon from the service\'s configured site is not replaced by one from another site', async () => {
+  const fetch = fakeFetch({ 'https://app.example/f.png': { type: 'image/png', body: png }, 'https://other.example/t.png': { type: 'image/png', body: png } });
+  const icons = createSiteIcons({ storage: storage() }, { fetch, log: () => {} });
+  await icons.load();
+  await icons.capture('svc1', 'https://app.example/f.png', 'app.example', 'app.example');
+  assert.equal(await icons.captureFromPage('svc1', [{ href: 'https://other.example/t.png', size: 180 }], 'other.example', 'app.example'), false);
+  assert.equal(await icons.capture('svc1', 'https://other.example/t.png', 'other.example', 'app.example'), false);
+  assert.equal(fetch.calls.length, 1, 'not even fetched');
 });

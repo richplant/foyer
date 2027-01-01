@@ -16,7 +16,7 @@ import { createNavigation } from './navigation.js';
 import { createWindowControl } from './window.js';
 import { createNative } from './native.js';
 import { createSiteIcons } from './siteicons.js';
-import { siteOf, isSignInPage } from '../lib/links.js';
+import { siteOf, iconPageAllowed } from '../lib/links.js';
 
 const STALE_ALARM = 'foyer-stale';
 
@@ -47,14 +47,13 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
   /**
    * Where a service page's icons may come from: { site: the page's site, base: the
    * service's configured site }, or null for a sign-in page. A page on another site
-   * that is not a sign-in page is where the service has settled, and counts too.
+   * is where the service has settled, and counts too.
    */
   const iconSite = (serviceId, pageUrl) => {
     const service = serviceId && serviceById(serviceId);
     const base = service && siteOf(service.url);
     const site = siteOf(pageUrl ?? '');
-    if (!base || !site) return null;
-    return site === base || !isSignInPage(pageUrl, service) ? { site, base } : null;
+    return base && site && iconPageAllowed(pageUrl, service) ? { site, base } : null;
   };
   const serviceById = (id) => state.config?.services.find((s) => s.id === id);
   const serviceForCookieStore = (cookieStoreId) => {

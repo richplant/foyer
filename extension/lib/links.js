@@ -50,6 +50,16 @@ export function isSignInPage(url, service) {
   return [...SIGN_IN_HOSTS, ...extra].some((idp) => matchesIdp(host, idp));
 }
 
+/**
+ * True if a service's page may supply its icon: any page but a sign-in page,
+ * unless the service's own address is on that very host.
+ */
+export function iconPageAllowed(url, service) {
+  const host = getHostname(url);
+  if (!host) return false;
+  return !isSignInPage(url, service) || host === getHostname(service?.url ?? '');
+}
+
 export function classify(url, service, rule) {
   let parsed;
   try { parsed = new URL(url); } catch { return 'inside'; }

@@ -369,3 +369,27 @@ test('start at login goes to the host and is remembered', async () => {
   const [reply] = b.runtime.onMessage.fire({ type: 'getState' }, settings);
   assert.equal((await reply).autostart, true);
 });
+
+test('the raise address from the host closes its tab, shows the window and switches service', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const app = await boot(b, config);
+  b._.windows[0].state = 'minimized';
+  const stray = await b.tabs.create({ url: 'about:blank' });
+  const [result] = b.webRequest.onBeforeRequest.fire({ type: 'main_frame', tabId: stray.id, cookieStoreId: 'firefox-default', url: `https://foyer.invalid/raise?service=${ids.D}` });
+  assert.deepEqual(result, { cancel: true });
+  await app.idle(); await b._.tick(); await b._.tick();
+  assert.ok(!b._.tabs.some((t) => t.id === stray.id));
+  assert.equal(b._.tabs.find((t) => t.id === tabOf(app, ids.D)).active, true);
+  assert.notEqual(b._.windows[0].state, 'minimized');
+});
+
+test('a raise address without a service just shows the window', async () => {
+  const b = createFakeBrowser();
+  const app = await boot(b, fixture().config);
+  const stray = await b.tabs.create({ url: 'about:blank' });
+  const [result] = b.webRequest.onBeforeRequest.fire({ type: 'main_frame', tabId: stray.id, cookieStoreId: 'firefox-default', url: 'https://foyer.invalid/raise' });
+  assert.deepEqual(result, { cancel: true });
+  await app.idle(); await b._.tick();
+  assert.ok(!b._.tabs.some((t) => t.id === stray.id));
+});

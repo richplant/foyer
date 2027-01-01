@@ -10,7 +10,10 @@
 import { classify } from '../lib/links.js';
 import { getRule } from '../lib/unread.js';
 
-export function createNavigation(browser, { serviceForCookieStore, isServiceTab, sendHost, log = console.warn }) {
+/** The host relaunches Firefox with this address and the tray's XDG activation token, which brings the window forward on Wayland; `.invalid` never resolves. */
+export const RAISE_PREFIX = 'https://foyer.invalid/raise';
+
+export function createNavigation(browser, { serviceForCookieStore, isServiceTab, sendHost, onRaise = () => {}, log = console.warn }) {
   const children = new Set();
   const popupWindows = new Set();
 
@@ -25,6 +28,12 @@ export function createNavigation(browser, { serviceForCookieStore, isServiceTab,
 
   function onBeforeRequest(details) {
     if (details.type !== 'main_frame' || details.tabId < 0) return {};
+    if (details.url === RAISE_PREFIX || details.url.startsWith(`${RAISE_PREFIX}?`)) {
+      const serviceId = new URL(details.url).searchParams.get('service');
+      browser.tabs.remove(details.tabId).catch(() => {});
+      onRaise(serviceId || null);
+      return { cancel: true };
+    }
     const service = serviceForCookieStore(details.cookieStoreId);
     if (!service) return {};
     const verdict = classify(details.url, service, getRule(service.type));

@@ -15,12 +15,29 @@ from dbus_fast.service import ServiceInterface, method
 WATCHER = "org.kde.StatusNotifierWatcher"
 
 
+# A bare session bus: no auto-started services, so tests see only what they export.
+BUS_CONFIG = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <listen>unix:tmpdir=/tmp</listen>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+"""
+
+
 @pytest.fixture
-def bus_address():
+def bus_address(tmp_path):
     daemon = shutil.which("dbus-daemon")
     if not daemon:
         pytest.skip("dbus-daemon not installed")
-    proc = subprocess.Popen([daemon, "--session", "--nofork", "--nopidfile", "--print-address=1"], stdout=subprocess.PIPE, text=True)
+    config = tmp_path / "bus.conf"
+    config.write_text(BUS_CONFIG)
+    proc = subprocess.Popen([daemon, f"--config-file={config}", "--nofork", "--nopidfile", "--print-address=1"], stdout=subprocess.PIPE, text=True)
     address = proc.stdout.readline().strip()
     yield address
     proc.terminate()

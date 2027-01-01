@@ -49,6 +49,7 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
   const window = createWindowControl(browser, { trayAvailable: () => state.trayAvailable, sendHost: native.send, log });
   const navigation = createNavigation(browser, {
     serviceForCookieStore, isServiceTab: (tabId) => Boolean(serviceIdForTab(tabId)), sendHost: native.send, log,
+    onRaise: (serviceId) => onHostMessage({ type: 'show', serviceId }),
   });
 
   function broadcast(message) {

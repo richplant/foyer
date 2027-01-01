@@ -1,0 +1,35 @@
+{
+  "policies": {
+    "DisableAppUpdate": true,
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DisablePocket": true,
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "NoDefaultBookmarks": true,
+    "DontCheckDefaultBrowser": true,
+    "ExtensionSettings": {
+      "foyer@richplant.github.io": {
+        "installation_mode": "force_installed",
+        "install_url": "https://github.com/richplant/foyer/releases/latest/download/foyer.xpi"
+      }
+    },
+    "Permissions": {
+      "Notifications": { "BlockNewRequests": true, "Locked": true }
+    },
+    "Preferences": {
+      "toolkit.legacyUserProfileCustomizations.stylesheets": { "Value": true, "Status": "locked" },
+      "browser.sessionstore.restore_on_demand": { "Value": false, "Status": "locked" },
+      "browser.sessionstore.resume_from_crash": { "Value": true, "Status": "default" },
+      "browser.startup.page": { "Value": 3, "Status": "locked" },
+      "browser.tabs.unloadOnLowMemory": { "Value": false, "Status": "locked" },
+      "browser.tabs.closeWindowWithLastTab": { "Value": false, "Status": "locked" },
+      "browser.tabs.inTitlebar": { "Value": 0, "Status": "default" },
+      "browser.warnOnQuit": { "Value": true, "Status": "default" },
+      "browser.warnOnQuitShortcut": { "Value": true, "Status": "default" },
+      "browser.privatebrowsing.autostart": { "Value": false, "Status": "locked" },
+      "extensions.background.idle.enabled": { "Value": false, "Status": "locked" },
+      "media.webrtc.camera.allow-pipewire": { "Value": true, "Status": "locked" }
+    }
+  }
+}

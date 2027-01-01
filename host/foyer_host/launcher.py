@@ -1,0 +1,91 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+"""foyer: prepares Foyer's own Firefox profile and starts Firefox on it."""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+
+APP_ID = "io.github.richplant.Foyer"
+HOST_NAME = "io.github.richplant.foyer"
+EXTENSION_ID = "foyer@richplant.github.io"
+FLATPAK_FIREFOX = "/app/extra/firefox/firefox"
+FLATPAK_HOST = "/app/bin/foyer-host"
+# Set in user.js too, for development runs on a Firefox without Foyer's policies.
+DEV_PREFS = {"permissions.default.desktop-notification": 2}
+
+
+def default_share() -> Path:
+    return Path(__file__).resolve().parent / "profile"
+
+
+def _js(value) -> str:
+    return json.dumps(value)
+
+
+def prepare_profile(data_home: Path, share: Path, home: Path | None = None, host_path: str | None = None) -> Path:
+    profile = Path(data_home) / "profile"
+    (profile / "chrome").mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(share / "userChrome.css", profile / "chrome" / "userChrome.css")
+
+    prefs = {name: p["Value"] for name, p in json.loads((share / "policies.json").read_text())["policies"]["Preferences"].items()}
+    prefs.update(DEV_PREFS)
+    (profile / "user.js").write_text("// Written by the Foyer launcher at every start; edits here are overwritten.\n"
+                                     + "".join(f"user_pref({_js(k)}, {_js(v)});\n" for k, v in prefs.items()), encoding="utf-8")
+
+    hosts = Path(home or Path.home()) / ".mozilla" / "native-messaging-hosts"
+    hosts.mkdir(parents=True, exist_ok=True)
+    manifest = {
+        "name": HOST_NAME,
+        "description": "Foyer tray and notifications",
+        "path": host_path or find_host(),
+        "type": "stdio",
+        "allowed_extensions": [EXTENSION_ID],
+    }
+    (hosts / f"{HOST_NAME}.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    return profile
+
+
+def find_host() -> str:
+    if Path(FLATPAK_HOST).exists():
+        return FLATPAK_HOST
+    found = shutil.which("foyer-host")
+    if not found:
+        raise SystemExit("foyer: cannot find foyer-host")
+    return str(Path(found).resolve())
+
+
+def find_firefox(env: dict) -> str:
+    if env.get("FOYER_FIREFOX"):
+        return env["FOYER_FIREFOX"]
+    if Path(FLATPAK_FIREFOX).exists():
+        return FLATPAK_FIREFOX
+    found = shutil.which("firefox")
+    if not found:
+        raise SystemExit("foyer: cannot find Firefox")
+    return found
+
+
+def command(firefox: str, profile: Path, env: dict) -> tuple[list[str], dict]:
+    child = dict(env)
+    child["FOYER_FIREFOX"] = firefox
+    child["FOYER_PROFILE"] = str(profile)
+    child["MOZ_APP_REMOTINGNAME"] = APP_ID
+    return [firefox, "--profile", str(profile), "--name", APP_ID, "--class", APP_ID], child
+
+
+def main() -> None:
+    env = dict(os.environ)
+    data_home = Path(env.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / ("" if Path("/.flatpak-info").exists() else "foyer")
+    profile = prepare_profile(data_home, default_share())
+    argv, child_env = command(find_firefox(env), profile, env)
+    argv += sys.argv[1:]
+    os.execve(argv[0], argv, child_env)
+
+
+if __name__ == "__main__":
+    main()

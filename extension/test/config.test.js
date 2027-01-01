@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {
   createEmptyConfig, validateConfig, addWorkspace, addSection, addService,
   updateEntity, removeEntity, moveService, moveSection, workspacesVisible,
+  iconSize, createLocalState,
 } from '../lib/config.js';
 
 function withSection() {
@@ -104,4 +105,14 @@ test('validateConfig requires extraIdps to be a list of domains', () => {
   assert.equal(validateConfig(c).ok, true);
   const bad = { ...c, services: c.services.map((s) => ({ ...s, extraIdps: [42] })) };
   assert.equal(validateConfig(bad).ok, false);
+});
+
+test('icon size is kept to 24–56 px in 2 px steps, 34 px by default', () => {
+  assert.equal(iconSize({}), 34);
+  assert.equal(iconSize({ iconSize: 'big' }), 34);
+  assert.equal(iconSize({ iconSize: 10 }), 24);
+  assert.equal(iconSize({ iconSize: 99 }), 56);
+  assert.equal(iconSize({ iconSize: 41 }), 42);
+  assert.equal(iconSize({ iconSize: 48 }), 48);
+  assert.equal(createLocalState(createEmptyConfig()).iconSize, 34);
 });

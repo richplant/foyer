@@ -1,7 +1,7 @@
 {
   "name": "foyer",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Foyer: your messaging and email services, grouped by client, built on Firefox",
   "license": "MPL-2.0",
   "type": "module",

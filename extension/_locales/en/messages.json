@@ -377,5 +377,16 @@
   },
   "copyFailed": {
     "message": "The address couldn't be copied."
+  },
+  "iconSize": {
+    "message": "Icon size"
+  },
+  "iconSizeValue": {
+    "message": "$SIZE$ px",
+    "placeholders": {
+      "size": {
+        "content": "$1"
+      }
+    }
   }
 }

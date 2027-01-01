@@ -1,13 +1,14 @@
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-/* global foyerReadSignals */
+/* global foyerReadSignals, foyerIconCandidates */
 'use strict';
 
 /**
  * Sends a service page's unread signals to the background: when the title
  * changes, when the probed part of the page changes (at most once a second),
- * and as a heartbeat every 60 s so a stuck page shows as stale.
+ * and as a heartbeat every 60 s so a stuck page shows as stale. Also sends the
+ * page's icon links once, for the sidebar's site icon.
  */
 (async () => {
   let probe;
@@ -50,4 +51,6 @@
   }
   setInterval(() => send(true), HEARTBEAT_MS);
   send(true);
+  // The page's own icons, so the sidebar can use a sharper one than the tab's favicon.
+  browser.runtime.sendMessage({ type: 'iconCandidates', candidates: foyerIconCandidates(document) }).catch(() => {});
 })();

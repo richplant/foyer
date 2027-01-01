@@ -63,7 +63,7 @@ async function refresh() {
   // A redraw replaces every control: keep focus and an open page-tools list where they were.
   const focused = focusKey(document.activeElement);
   const menuOpen = root.querySelector('.menu') && !root.querySelector('.menu').hidden;
-  render(root, view.config, view.local, view.totals, view.activeServiceId, { icons: view.icons, t });
+  render(root, view.config, view.local, view.totals, view.activeServiceId, { icons: view.icons, siteIcons: view.siteIcons, t });
   if (view.config.services.length === 0) {
     const p = document.createElement('p');
     p.className = 'notice';

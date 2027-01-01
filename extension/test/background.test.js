@@ -663,3 +663,61 @@ test('a storage change that leaves the config as it was does not change the revi
   await app.idle();
   assert.equal(app.state.revision, before);
 });
+
+test('a service tab\'s favicon becomes its site icon; other tabs are ignored', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  await b.storage.sync.set(packConfig(config, {}).items);
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+  const fetch = async () => ({ ok: true, headers: { get: () => 'image/png' }, arrayBuffer: async () => png.buffer });
+  const app = createApp(b, { timers: noTimers, log: () => {}, fetch });
+  app.start(); await app.ready; await app.idle();
+  const before = b._.sidebarMessages.length;
+  b.tabs.onUpdated.fire(tabOf(app, ids.A), { favIconUrl: 'https://a.example/favicon.png' }, b._.tabs.find((t) => t.id === tabOf(app, ids.A)));
+  const stray = b._.addTab({ url: 'https://elsewhere.example/' });
+  b.tabs.onUpdated.fire(stray.id, { favIconUrl: 'https://elsewhere.example/favicon.png' }, stray);
+  await app.idle();
+  const settings = b._.addTab({ url: b.runtime.getURL('settings/settings.html') });
+  const st = await b.runtime.onMessage.fire({ type: 'getState' }, { tab: settings, url: settings.url, id: b.runtime.id })[0];
+  assert.match(st.siteIcons[ids.A], /^data:image\/png;base64,/);
+  assert.equal(Object.keys(st.siteIcons).length, 1);
+  assert.ok(b._.sidebarMessages.slice(before).some((m) => m?.type === 'changed'), 'the sidebar is told to redraw');
+});
+
+test('a service page\'s icon list is used; a page that is not a service is ignored', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  await b.storage.sync.set(packConfig(config, {}).items);
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+  const fetched = [];
+  const fetch = async (url) => { fetched.push(url); return { ok: true, headers: { get: () => 'image/png' }, arrayBuffer: async () => png.buffer }; };
+  const app = createApp(b, { timers: noTimers, log: () => {}, fetch });
+  app.start(); await app.ready; await app.idle();
+  const tab = b._.tabs.find((t) => t.id === tabOf(app, ids.A));
+  const candidates = [{ href: 'https://a.example/touch.png', size: 180 }];
+  await b.runtime.onMessage.fire({ type: 'iconCandidates', candidates }, { tab, url: tab.url, id: b.runtime.id })[0];
+  const stray = b._.addTab({ url: 'https://elsewhere.example/' });
+  await b.runtime.onMessage.fire({ type: 'iconCandidates', candidates: [{ href: 'https://elsewhere.example/x.png', size: 180 }] }, { tab: stray, url: stray.url, id: b.runtime.id })[0];
+  await app.idle();
+  assert.deepEqual(fetched, ['https://a.example/touch.png']);
+});
+
+test('icons from a sign-in page are ignored; a page on another site the service settles on gives its icon', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  await b.storage.sync.set(packConfig(config, {}).items);
+  const fetched = [];
+  const fetch = async (url) => { fetched.push(url); return { ok: true, headers: { get: () => 'image/png' }, arrayBuffer: async () => new Uint8Array([1]).buffer }; };
+  const app = createApp(b, { timers: noTimers, log: () => {}, fetch });
+  app.start(); await app.ready; await app.idle();
+  const tab = b._.tabs.find((t) => t.id === tabOf(app, ids.A));
+  const idpUrl = 'https://login.microsoftonline.com/common/oauth2/authorize';
+  await b.runtime.onMessage.fire({ type: 'iconCandidates', candidates: [{ href: 'https://aadcdn.example/t.png', size: 180 }] }, { tab: { ...tab, url: idpUrl }, url: idpUrl, id: b.runtime.id })[0];
+  b.tabs.onUpdated.fire(tab.id, { favIconUrl: 'https://login.microsoftonline.com/f.ico' }, { ...tab, url: idpUrl });
+  await app.idle();
+  assert.deepEqual(fetched, []);
+  const settled = 'https://teams.live-example.net/v2/';
+  await b.runtime.onMessage.fire({ type: 'iconCandidates', candidates: [{ href: 'https://teams.live-example.net/t.png', size: 180 }] }, { tab: { ...tab, url: settled }, url: settled, id: b.runtime.id })[0];
+  await app.idle();
+  assert.deepEqual(fetched, ['https://teams.live-example.net/t.png']);
+});

@@ -20,21 +20,21 @@ Foyer is built on Firefox. It runs the official Firefox release on a profile of 
 
 ## Install
 
-Foyer is packaged as a Flatpak for x86_64. Until it's on Flathub, download `foyer.flatpak` from the [latest release](https://github.com/richplant/foyer/releases/latest) and install it. The Flathub remote supplies the runtime it needs:
+Foyer is packaged as a Flatpak for x86_64. Until it's on Flathub, install it from Foyer's own signed Flatpak repository:
 
 ```sh
-flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user foyer.flatpak
+flatpak install --user https://richplant.github.io/foyer/foyer.flatpakref
 flatpak run io.github.richplant.Foyer
 ```
 
-A bundle doesn't update itself: install the next release's bundle the same way. To build it from this repository instead:
+This adds the repository as the `foyer` remote, plus Flathub for the runtime Foyer needs. Firefox itself is downloaded from Mozilla during the install. `flatpak update` brings new Foyer releases, and the Foyer extension also updates itself, like any Firefox add-on.
+
+To build it from this repository instead:
 
 ```sh
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak-builder --user --install --install-deps-from=flathub --force-clean build packaging/io.github.richplant.Foyer.yml
 ```
-
-The Firefox inside Foyer updates with the Flatpak. The Foyer extension updates itself, like any Firefox add-on.
 
 ### Tray icon
 

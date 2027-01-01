@@ -1,0 +1,32 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { classify } from '../lib/links.js';
+import { getRule } from '../lib/unread.js';
+
+const outlook = { url: 'https://outlook.cloud.microsoft/mail/', extraIdps: [] };
+const gmail = { url: 'https://mail.google.com', extraIdps: [] };
+
+test('microsoft sign-in stays inside', () => assert.equal(classify('https://login.microsoftonline.com/common/oauth2', outlook, getRule('outlook')), 'inside'));
+test('same registrable domain stays inside', () => assert.equal(classify('https://mail.google.com/mail/u/1', gmail, getRule('gmail')), 'inside'));
+test('google accounts stays inside for gmail', () => assert.equal(classify('https://accounts.google.com/v3/signin', gmail, getRule('gmail')), 'inside'));
+test('a news article goes out', () => assert.equal(classify('https://news.example.org/a', outlook, getRule('outlook')), 'external'));
+test('per-service extra IdP is honoured', () => assert.equal(classify('https://sso.acme.example/login', { ...outlook, extraIdps: ['acme.example'] }, getRule('outlook')), 'inside'));
+test('self-hosted nextcloud on a subdomain stays inside', () => assert.equal(classify('https://cloud.example.net/apps/files', { url: 'https://cloud.example.net', extraIdps: [] }, getRule('nextcloud')), 'inside'));
+
+test('a lookalike of an IdP goes out', () => assert.equal(classify('https://login.evilmicrosoftonline.com/', outlook, getRule('outlook')), 'external'));
+test('a lookalike of the service domain goes out', () => assert.equal(classify('https://mail.google.com.example.org/', gmail, getRule('gmail')), 'external'));
+test('about:blank stays inside', () => assert.equal(classify('about:blank', outlook, getRule('outlook')), 'inside'));
+test('blob and data URLs stay inside', () => {
+  assert.equal(classify('blob:https://outlook.cloud.microsoft/1234', outlook, getRule('outlook')), 'inside');
+  assert.equal(classify('data:text/plain,hi', outlook, getRule('outlook')), 'inside');
+});
+test('mailto goes out', () => assert.equal(classify('mailto:someone@example.com', gmail, getRule('gmail')), 'external'));
+test('self-hosted service on an IP address compares by host', () => {
+  const svc = { url: 'https://192.168.1.20:8443/', extraIdps: [] };
+  assert.equal(classify('https://192.168.1.20:8443/apps', svc, getRule('nextcloud')), 'inside');
+  assert.equal(classify('https://192.168.1.21/', svc, getRule('nextcloud')), 'external');
+});
+test('an unparsable URL stays inside rather than reaching the system opener', () => assert.equal(classify('not a url', outlook, getRule('outlook')), 'inside'));

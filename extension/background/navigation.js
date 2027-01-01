@@ -28,7 +28,9 @@ export function createNavigation(browser, { serviceForCookieStore, isServiceTab,
 
   function onBeforeRequest(details) {
     if (details.type !== 'main_frame' || details.tabId < 0) return {};
-    if (details.url === RAISE_PREFIX || details.url.startsWith(`${RAISE_PREFIX}?`)) {
+    // Only the host's relaunch counts: a top-level load in the default container with no page behind it.
+    const isRaise = details.url === RAISE_PREFIX || details.url.startsWith(`${RAISE_PREFIX}?`);
+    if (isRaise && !details.originUrl && (details.cookieStoreId ?? 'firefox-default') === 'firefox-default' && !isServiceTab(details.tabId)) {
       const serviceId = new URL(details.url).searchParams.get('service');
       browser.tabs.remove(details.tabId).catch(() => {});
       onRaise(serviceId || null);

@@ -481,3 +481,44 @@ test('sync: an invalid synced config is not adopted; the last valid one stays', 
   assert.equal(app.state.config.services.find((s) => s.id === ids.A).url, 'https://teams.cloud.microsoft/');
   assert.ok(!b._.tabs.some((t) => String(t.url).startsWith('file:')));
 });
+
+test('the raise address from a service tab or a page link is not honoured', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const app = await boot(b, config);
+  const tabA = tabOf(app, ids.A);
+  const url = `https://foyer.invalid/raise?service=${ids.D}`;
+  b.webRequest.onBeforeRequest.fire({ type: 'main_frame', tabId: tabA, cookieStoreId: cookieStoreOf(app, ids.A), url, originUrl: 'https://teams.cloud.microsoft/' });
+  const other = await b.tabs.create({ url: 'about:blank' });
+  const [fromPage] = b.webRequest.onBeforeRequest.fire({ type: 'main_frame', tabId: other.id, cookieStoreId: 'firefox-default', url, originUrl: 'https://example.org/' });
+  await app.idle(); await b._.tick();
+  assert.ok(b._.tabs.some((t) => t.id === tabA), 'the service tab stays');
+  assert.ok(b._.tabs.some((t) => t.id === other.id), 'the page tab stays');
+  assert.notDeepEqual(fromPage, { cancel: true });
+  assert.notEqual(b._.tabs.find((t) => t.active)?.id, tabOf(app, ids.D));
+});
+
+test('a service that never reports an unread signal is marked stale after ten minutes', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  let now = 5_000_000;
+  await b.storage.sync.set(packConfig(config, {}).items);
+  const app = createApp(b, { timers: noTimers, log: () => {}, now: () => now });
+  app.start(); await app.ready; await app.idle();
+  for (const t of b._.tabs) t.status = 'complete';
+  now += 11 * 60 * 1000;
+  b.alarms.onAlarm.fire({ name: 'foyer-stale' }); await app.idle();
+  assert.equal(app.state.unread[ids.A]?.stale, true);
+});
+
+test('a failure during start-up still lets messages through', async () => {
+  const b = createFakeBrowser();
+  b.contextualIdentities.query = async () => { throw new Error('container API broken'); };
+  await b.storage.sync.set(packConfig(fixture().config, {}).items);
+  const app = createApp(b, { timers: noTimers, log: () => {} });
+  app.start();
+  const settings = { id: b.runtime.id, url: b.runtime.getURL('settings/settings.html') };
+  const reply = await Promise.race([b.runtime.onMessage.fire({ type: 'getState' }, settings)[0], new Promise((r) => setTimeout(() => r('hung'), 500))]);
+  assert.notEqual(reply, 'hung');
+  assert.ok(reply.config);
+});

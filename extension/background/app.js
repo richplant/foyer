@@ -149,8 +149,9 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
       let tab;
       try { tab = await browser.tabs.get(tabId); } catch { continue; }
       const stale = isStale(state.lastSignalAt[id] ?? state.startedAt, now(), tab.status === 'complete' && !tab.discarded);
-      const u = state.unread[id];
-      if (u && u.stale !== stale) { state.unread = { ...state.unread, [id]: { ...u, stale } }; changed = true; }
+      // A service that never reported (a broken page, a sign-in wall) gets an entry too: that's what stale is for.
+      const u = state.unread[id] ?? { count: 0, dot: false, stale: false };
+      if (u.stale !== stale) { state.unread = { ...state.unread, [id]: { ...u, stale } }; changed = true; }
     }
     if (changed) publish();
   }
@@ -260,12 +261,20 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     native.connect();
 
     enqueue(async () => {
-      await navigation.init();
-      const { local } = await browser.storage.local.get('local');
-      await reload();
-      state.local = local ?? createLocalState(state.config);
-      browser.alarms.create(STALE_ALARM, { periodInMinutes: 1 });
-      resolveReady();
+      try {
+        await navigation.init();
+        const { local } = await browser.storage.local.get('local');
+        state.local = local ?? null;
+        await reload();
+      } catch (e) {
+        log('foyer: start-up failed', e);
+      } finally {
+        // Whatever failed, answer messages: the sidebar and the host wait on `ready`.
+        state.config ??= createEmptyConfig();
+        state.local ??= createLocalState(state.config);
+        browser.alarms.create(STALE_ALARM, { periodInMinutes: 1 });
+        resolveReady();
+      }
       const { firstRunDone } = await browser.storage.local.get('firstRunDone');
       if (!firstRunDone) await browser.tabs.create({ url: browser.runtime.getURL('settings/settings.html#firstrun'), active: true });
       else await showAServiceIfNoneActive();

@@ -40,3 +40,12 @@ test('only the latest of overlapping requests is applied', async () => {
   await first;
   assert.deepEqual(applied, ['new']);
 });
+
+test('a stale rejection is reported as stale, not as an error', async () => {
+  const guard = latestOnly();
+  let rejectFirst;
+  const first = guard(new Promise((_, rej) => { rejectFirst = rej; }));
+  await guard(Promise.resolve('new'));
+  rejectFirst(new Error('background restarted'));
+  assert.equal(await first, undefined);
+});

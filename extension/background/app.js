@@ -20,7 +20,9 @@ const STALE_ALARM = 'foyer-stale';
 
 export function createApp(browser, { timers = globalThis, now = () => Date.now(), log = console.warn } = {}) {
   const state = {
-    config: null, icons: {}, items: {}, local: null, mapping: {}, complete: false, rejected: false, revision: 0,
+    config: null, icons: {}, items: {}, local: null, mapping: {}, complete: false, rejected: false,
+    // Starts at a random point, so a page's revision from an earlier background run never matches.
+    revision: crypto.getRandomValues(new Uint32Array(1))[0] * 1024,
     unread: {}, lastSignalAt: {}, baselined: new Set(), trayAvailable: null, startedAt: now(),
   };
   let queue = Promise.resolve();
@@ -83,8 +85,10 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
       if (!state.config) { state.config = createEmptyConfig(); state.icons = loaded.icons; }
     } else {
       state.rejected = false;
+      // Our own writes come back as storage changes: only a real change moves the revision.
+      const changed = JSON.stringify(loaded.config) !== JSON.stringify(state.config) || JSON.stringify(loaded.icons) !== JSON.stringify(state.icons);
       state.config = loaded.config;
-      state.revision += 1;
+      if (changed) state.revision += 1;
       state.icons = loaded.icons;
       state.complete = !loaded.partial;
     }

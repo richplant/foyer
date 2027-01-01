@@ -16,9 +16,27 @@ let drag = null;
 const latest = latestOnly();
 const statusLine = document.getElementById('status');
 
-/** Says something to everyone, screen readers included (a title change alone isn't announced). */
-function say(text) {
-  statusLine.textContent = text;
+let retryTimer = null;
+let notReady = false;
+let sayTimer = null;
+let clearTimer = null;
+const SAY_CLEAR_MS = 8000;
+
+/**
+ * Says something to everyone, screen readers included (a title change alone
+ * isn't announced). The line is emptied first, so saying the same thing again
+ * is still a change that gets announced. Passing messages clear themselves;
+ * `{ sticky: true }` keeps one until something else is said.
+ */
+function say(text, { sticky = false } = {}) {
+  clearTimeout(sayTimer);
+  clearTimeout(clearTimer);
+  statusLine.textContent = '';
+  if (!text) return;
+  sayTimer = setTimeout(() => {
+    statusLine.textContent = text;
+    if (!sticky) clearTimer = setTimeout(() => { statusLine.textContent = ''; }, SAY_CLEAR_MS);
+  }, 50);
 }
 
 async function refresh() {
@@ -26,12 +44,16 @@ async function refresh() {
   try {
     next = await latest(send({ type: 'getState' }));
   } catch (e) {
-    say(t('sidebarNotReady'));
-    setTimeout(refresh, 1000); // the background is starting or restarting
+    // The background is starting or restarting: one retry at a time, however many refreshes failed.
+    if (!notReady) say(t('sidebarNotReady'), { sticky: true });
+    notReady = true;
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(refresh, 1000);
     return;
   }
   if (!next) return; // a newer refresh is on its way
-  if (statusLine.textContent === t('sidebarNotReady')) say('');
+  clearTimeout(retryTimer);
+  if (notReady) { notReady = false; say(''); }
   view = next;
   // A redraw replaces every control: keep focus and an open page-tools list where they were.
   const focused = focusKey(document.activeElement);

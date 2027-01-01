@@ -20,14 +20,22 @@ export function findByKey(root, key) {
   const field = KEYED.find(([, k]) => k === kind)?.[0];
   if (!field) return null;
   const attr = `data-${field.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
-  return [...root.querySelectorAll(`[${attr}]`)].find((x) => x.dataset[field] === value) ?? null;
+  // A section's wrapper carries its id too: the control is the button.
+  const matches = [...root.querySelectorAll(`[${attr}]`)].filter((x) => x.dataset[field] === value);
+  return matches.find((x) => x.matches('button')) ?? matches[0] ?? null;
 }
 
-/** Wraps promises so that only the most recently started one resolves to its value; older ones resolve to undefined. */
+/**
+ * Wraps promises so that only the most recently started one settles with its
+ * value or error; older ones resolve to undefined, whether they succeeded or failed.
+ */
 export function latestOnly() {
   let latest = 0;
   return (promise) => {
     const mine = ++latest;
-    return promise.then((value) => (mine === latest ? value : undefined));
+    return promise.then(
+      (value) => (mine === latest ? value : undefined),
+      (error) => { if (mine === latest) throw error; return undefined; },
+    );
   };
 }

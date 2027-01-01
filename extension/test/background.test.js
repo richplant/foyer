@@ -629,3 +629,37 @@ test('a save from a page without a base revision is refused', async () => {
   const settings = b._.addTab({ url: b.runtime.getURL('settings/settings.html') });
   await assert.rejects(b.runtime.onMessage.fire({ type: 'saveConfig', config }, { tab: settings, url: settings.url, id: b.runtime.id })[0], /config-changed/);
 });
+
+test('a reload that changes nothing (the echo of our own save) keeps the revision, so a quick second edit is accepted', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const app = await boot(b, config);
+  const settings = b._.addTab({ url: b.runtime.getURL('settings/settings.html') });
+  const sender = { tab: settings, url: settings.url, id: b.runtime.id };
+  const first = await b.runtime.onMessage.fire({ type: 'getState' }, sender)[0];
+  await b.runtime.onMessage.fire({ type: 'saveConfig', config: updateEntity(first.config, 'service', ids.A, { muted: true }), baseRevision: first.revision }, sender)[0];
+  const after = await b.runtime.onMessage.fire({ type: 'getState' }, sender)[0];
+  await app.idle(); // the storage.onChanged echo of that save has been handled
+  await b.runtime.onMessage.fire({ type: 'saveConfig', config: updateEntity(after.config, 'service', ids.A, { notificationsEnabled: false }), baseRevision: after.revision }, sender)[0];
+  await app.idle();
+  assert.equal(app.state.config.services.find((s) => s.id === ids.A).notificationsEnabled, false);
+});
+
+test('revisions from an earlier background run never match a new one', async () => {
+  const { config } = fixture();
+  const one = createFakeBrowser();
+  const two = createFakeBrowser();
+  const a = await boot(one, config);
+  const b = await boot(two, config);
+  assert.notEqual(a.state.revision, b.state.revision);
+});
+
+test('a storage change that leaves the config as it was does not change the revision', async () => {
+  const b = createFakeBrowser();
+  const { config } = fixture();
+  const app = await boot(b, config);
+  const before = app.state.revision;
+  await b.storage.sync.set({ ...app.state.items }); // the same items again, as our own write's echo
+  await app.idle();
+  assert.equal(app.state.revision, before);
+});

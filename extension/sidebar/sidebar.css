@@ -8,7 +8,7 @@
 :root {
   --rail-max: 64px;
   --bg: #1e1f24; --fg: #dddddd; --muted-fg: #9a9aa2; --line: #34363e;
-  --badge: #e5383b; --badge-muted: #6b6d75; --tile: 34px;
+  --badge: #c62828; /* white text 5.6:1 */ --badge-muted: #6b6d75; --tile: 34px;
   color-scheme: dark light;
 }
 @media (prefers-color-scheme: light) {

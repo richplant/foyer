@@ -9,34 +9,19 @@
  * section name and its tag are always present.
  */
 import { workspacesVisible } from '../lib/config.js';
-import { getRule } from '../lib/unread.js';
+import { getRule, STALE_AFTER_MS } from '../lib/unread.js';
+import { el } from '../lib/dom.js';
+import { tileColour } from '../lib/tiles.js';
 
-/** Letter-tile colours per service type. Foyer ships no third-party logos. */
-const TILE_COLOURS = {
-  gmail: '#c5221f', outlook: '#0f6cbd', teams: '#5b5fc7', slack: '#4a154b', whatsapp: '#128c7e', discord: '#5865f2',
-  protonmail: '#6d4aff', protoncalendar: '#6d4aff', github: '#24292f', nextcloud: '#0082c9', roundcube: '#2a7ab0',
-  googlecalendar: '#1a73e8', telegram: '#229ed9', messenger: '#0866ff', generic: '#4a5568',
-};
+const STALE_MINUTES = String(STALE_AFTER_MS / 60000);
 
 const ENGLISH = {
   hideToTray: 'Hide to tray', pageTools: 'Page tools', settings: 'Settings', reload: 'Reload', back: 'Back',
   copyAddress: 'Copy address', openExternal: 'Open in default browser', toggleMute: 'Mute or unmute this service',
-  toggleNotify: 'Turn notifications on or off', staleHint: 'Not updated for 10 minutes', workspaces: 'Workspaces',
+  toggleNotify: 'Turn notifications on or off', staleHint: 'Not updated for $1 minutes', workspaces: 'Workspaces',
+  a11yUnread: '$1 unread', a11yNew: 'new messages', a11yMuted: 'muted', a11yStale: 'not updated for $1 minutes',
 };
-const english = (key) => ENGLISH[key] ?? key;
-
-function el(tag, attrs = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v === null || v === undefined || v === false) continue;
-    if (k === 'className') node.className = v;
-    else if (k === 'dataset') Object.assign(node.dataset, v);
-    else if (k === 'style') Object.assign(node.style, v);
-    else node.setAttribute(k, v === true ? '' : String(v));
-  }
-  for (const c of children) if (c !== null && c !== undefined) node.append(c);
-  return node;
-}
+const english = (key, subs = []) => (ENGLISH[key] ?? key).replace(/\$(\d)/g, (_, n) => subs[n - 1] ?? '');
 
 const byOrder = (a, b) => a.order - b.order;
 
@@ -50,7 +35,17 @@ function badge(t, total) {
   if (total.muted) classes.push('muted');
   if (total.stale) classes.push('stale');
   const text = hasCount ? (total.count > 99 ? '99+' : String(total.count)) : '';
-  return el('span', { className: classes.join(' '), title: total.stale ? t('staleHint') : null }, text);
+  return el('span', { className: classes.join(' '), title: total.stale ? t('staleHint', [STALE_MINUTES]) : null, 'aria-hidden': 'true' }, text);
+}
+
+/** The service's name and unread state, for screen readers (the badge itself is visual only). */
+function serviceLabel(t, service, total) {
+  const parts = [service.name];
+  if (total?.stale) parts.push(t('a11yStale', [STALE_MINUTES]));
+  else if (typeof total?.count === 'number' && total.count > 0) parts.push(t('a11yUnread', [String(total.count)]));
+  else if (total?.dot) parts.push(t('a11yNew'));
+  if (total?.muted) parts.push(t('a11yMuted'));
+  return parts.join(', ');
 }
 
 function serviceButton(t, service, total, active, icons) {
@@ -58,9 +53,9 @@ function serviceButton(t, service, total, active, icons) {
   const src = service.iconRef ? icons[service.iconRef] : null;
   const face = src
     ? el('img', { src, alt: '', draggable: 'false' })
-    : el('span', { className: 'tile', style: { backgroundColor: TILE_COLOURS[rule.type] ?? TILE_COLOURS.generic } }, (rule.name || service.name || '?').slice(0, 1).toUpperCase());
+    : el('span', { className: 'tile', style: { backgroundColor: tileColour(rule.type) } }, (rule.name || service.name || '?').slice(0, 1).toUpperCase());
   return el('button', {
-    className: `svc${active ? ' on' : ''}`, type: 'button', title: service.name, 'aria-label': service.name,
+    className: `svc${active ? ' on' : ''}`, type: 'button', title: service.name, 'aria-label': serviceLabel(t, service, total),
     'aria-current': active ? 'page' : null, draggable: 'true', dataset: { serviceId: service.id },
   }, face, service.mark ? el('span', { className: 'mark' }, service.mark) : null, badge(t, total));
 }
@@ -74,11 +69,12 @@ function workspaceSwitcher(t, config, local, totals) {
 }
 
 function toolbar(t) {
-  const menu = el('div', { className: 'menu', hidden: true, role: 'menu' },
+  // A disclosure (button + list of buttons), not an ARIA menu: Tab moves through it, Escape closes it.
+  const menu = el('div', { className: 'menu', id: 'page-tools', hidden: true },
     ...['reload', 'back', 'copyAddress', 'openExternal', 'toggleMute', 'toggleNotify']
-      .map((a) => el('button', { type: 'button', role: 'menuitem', dataset: { action: a } }, t(a))));
+      .map((a) => el('button', { type: 'button', dataset: { action: a } }, t(a))));
   return el('div', { className: 'toolbar' },
-    el('button', { type: 'button', className: 'tool', title: t('pageTools'), 'aria-label': t('pageTools'), 'aria-haspopup': 'menu', dataset: { action: 'tools' } }, '⋯'),
+    el('button', { type: 'button', className: 'tool', title: t('pageTools'), 'aria-label': t('pageTools'), 'aria-expanded': 'false', 'aria-controls': 'page-tools', dataset: { action: 'tools' } }, '⋯'),
     el('button', { type: 'button', className: 'tool', title: t('settings'), 'aria-label': t('settings'), dataset: { action: 'settings' } }, '⚙'),
     el('button', { type: 'button', className: 'tool', title: t('hideToTray'), 'aria-label': t('hideToTray'), dataset: { action: 'hide' } }, '⤓'),
     menu);

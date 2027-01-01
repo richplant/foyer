@@ -36,7 +36,12 @@
     "message": "Turn notifications on or off"
   },
   "staleHint": {
-    "message": "Not updated for 10 minutes"
+    "message": "Not updated for $MINUTES$ minutes",
+    "placeholders": {
+      "minutes": {
+        "content": "$1"
+      }
+    }
   },
   "workspaces": {
     "message": "Workspaces"
@@ -300,5 +305,56 @@
   },
   "franzNote": {
     "message": "Moving from Franz? Import into Ferdium first, then import your Ferdium account here."
+  },
+  "a11yUnread": {
+    "message": "$COUNT$ unread",
+    "description": "Screen-reader text after a service name",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "a11yNew": {
+    "message": "new messages",
+    "description": "Screen-reader text after a service name, for services without a count"
+  },
+  "a11yMuted": {
+    "message": "muted",
+    "description": "Screen-reader text after a service name"
+  },
+  "a11yStale": {
+    "message": "not updated for $MINUTES$ minutes",
+    "description": "Screen-reader text after a service name",
+    "placeholders": {
+      "minutes": {
+        "content": "$1"
+      }
+    }
+  },
+  "iconUnreadable": {
+    "message": "That image can't be read. Try a PNG, JPEG or WebP file."
+  },
+  "moveUp": {
+    "message": "Move up"
+  },
+  "moveDown": {
+    "message": "Move down"
+  },
+  "moveUpNamed": {
+    "message": "Move $NAME$ up",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "moveDownNamed": {
+    "message": "Move $NAME$ down",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
   }
 }

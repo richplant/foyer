@@ -102,3 +102,28 @@ test('adding a second workspace makes the switcher appear', () => {
   render(root, c2, createLocalState(c2), computeTotals(c2, {}), null);
   assert.equal(root.querySelectorAll('.workspaces .ws').length, 2);
 });
+
+test('move up and move down reorder a service within its section, and stop at the ends', async () => {
+  const { moveBy } = await import('../settings/model.js');
+  let c = createEmptyConfig();
+  const sec = addSection(c, { workspaceId: c.workspaces[0].id, name: 'Acme', tag: 'ACM' }); c = sec.config;
+  const ids = [];
+  for (const n of ['One', 'Two', 'Three']) { const r = addService(c, { sectionId: sec.id, name: n, type: 'slack', url: 'https://example.com/' }); c = r.config; ids.push(r.id); }
+  const names = (cfg) => cfg.services.filter((s) => s.sectionId === sec.id).sort((a, b) => a.order - b.order).map((s) => s.name);
+  c = moveBy(c, 'service', ids[2], -1);
+  assert.deepEqual(names(c), ['One', 'Three', 'Two']);
+  assert.equal(moveBy(c, 'service', ids[0], -1), c, 'already first: unchanged');
+  c = moveBy(c, 'service', ids[0], 1);
+  assert.deepEqual(names(c), ['Three', 'One', 'Two']);
+  assert.equal(validateConfig(c).ok, true);
+});
+
+test('move up and move down reorder sections within their workspace', async () => {
+  const { moveBy } = await import('../settings/model.js');
+  let c = createEmptyConfig();
+  const ws = c.workspaces[0].id;
+  const a = addSection(c, { workspaceId: ws, name: 'Acme', tag: 'ACM' }); c = a.config;
+  const g = addSection(c, { workspaceId: ws, name: 'Globex', tag: 'GLX' }); c = g.config;
+  c = moveBy(c, 'section', g.id, -1);
+  assert.deepEqual(c.sections.sort((x, y) => x.order - y.order).map((s) => s.name), ['Globex', 'Acme']);
+});

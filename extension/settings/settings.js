@@ -8,10 +8,12 @@
  * background says something changed.
  */
 import {
-  addWorkspace, addSection, addService, updateEntity, removeEntity, moveSection, newId, validateConfig,
+  addWorkspace, addSection, addService, updateEntity, removeEntity, moveSection, moveService, newId, validateConfig,
 } from '../lib/config.js';
+import { el } from '../lib/dom.js';
+import { tileColour } from '../lib/tiles.js';
 import { getRule, allRules } from '../lib/unread.js';
-import { CATALOGUE, serviceUrl, defaultTag, exportConfig, iconNote } from './model.js';
+import { CATALOGUE, serviceUrl, defaultTag, exportConfig, iconNote, moveBy } from './model.js';
 import { renderFirstRun, STEPS, addonUrl } from './firstrun.js';
 import { IMPORT_SOURCES } from '../lib/imports/index.js';
 
@@ -25,20 +27,6 @@ let frAutostart = false;
 let frStart = 'empty';
 let importStatus = ''; // kept across redraws, so warnings stay readable
 
-function el(tag, attrs = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v === false || v === null || v === undefined) continue;
-    if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
-    else if (k === 'dataset') Object.assign(node.dataset, v);
-    else if (k === 'className') node.className = v;
-    else if (k === 'value') node.value = v;
-    else if (k === 'checked') node.checked = Boolean(v);
-    else node.setAttribute(k, v === true ? '' : String(v));
-  }
-  node.append(...children.filter((c) => c !== null && c !== undefined && c !== false));
-  return node;
-}
 
 const byOrder = (a, b) => a.order - b.order;
 
@@ -66,12 +54,9 @@ function toggles(kind, entity) {
 
 function tile(service) {
   const src = service.iconRef ? view.icons[service.iconRef] : null;
-  return el('span', { className: 'tile', style: src ? '' : `background:${serviceColour(service)}` }, src ? el('img', { src, alt: '' }) : getRule(service.type).name.slice(0, 1));
+  return el('span', { className: 'tile', style: src ? null : { backgroundColor: tileColour(service.type) } }, src ? el('img', { src, alt: '' }) : getRule(service.type).name.slice(0, 1));
 }
 
-function serviceColour(service) {
-  return { gmail: '#c5221f', outlook: '#0f6cbd', teams: '#5b5fc7', slack: '#4a154b', whatsapp: '#128c7e', discord: '#5865f2' }[service.type] ?? '#4a5568';
-}
 
 async function shrinkIcon(file) {
   const bitmap = await createImageBitmap(file);
@@ -102,7 +87,7 @@ function serviceEditor(service) {
       el('label', {}, t('unreadRule'), el('select', { onchange: (e) => save(updateEntity(view.config, 'service', service.id, { type: e.target.value })) },
         ...allRules().map((r) => el('option', { value: r.type, selected: r.type === service.type }, r.name)))),
       el('label', {}, t('section'), el('select', {
-        onchange: (e) => save(updateEntity(view.config, 'service', service.id, { sectionId: e.target.value, order: Number.MAX_SAFE_INTEGER })),
+        onchange: (e) => save(moveService(view.config, service.id, e.target.value, Number.MAX_SAFE_INTEGER)),
       }, ...sections.map((s) => el('option', { value: s.id, selected: s.id === service.sectionId }, s.name))))),
     el('div', { className: 'row' },
       el('label', { className: 'grow' }, t('extraIdps'), textInput(service.extraIdps.join(', '), (v) => save(updateEntity(view.config, 'service', service.id, {
@@ -114,9 +99,14 @@ function serviceEditor(service) {
         onchange: async (e) => {
           const file = e.target.files[0];
           if (!file) return;
+          let shrunk;
+          try { shrunk = await shrinkIcon(file); } catch {
+            e.target.value = '';
+            showError(t('iconUnreadable'));
+            return;
+          }
           const ref = newId();
-          const icons = { ...view.icons, [ref]: await shrinkIcon(file) };
-          await save(updateEntity(view.config, 'service', service.id, { iconRef: ref }), icons);
+          await save(updateEntity(view.config, 'service', service.id, { iconRef: ref }), { ...view.icons, [ref]: shrunk });
         },
       })),
       service.iconRef ? el('button', { type: 'button', onclick: () => save(updateEntity(view.config, 'service', service.id, { iconRef: null })) }, t('removeIcon')) : null,
@@ -134,8 +124,18 @@ function serviceRow(service) {
       ...toggles('service', service)),
     el('div', { className: 'row' },
       el('button', { type: 'button', 'aria-expanded': String(editing), onclick: () => { openEditor = editing ? null : service.id; draw(); } }, t(editing ? 'close' : 'edit')),
+      ...moveButtons('service', service.id, service.name),
       el('button', { type: 'button', className: 'danger', onclick: () => window.confirm(t('confirmRemoveService', service.name)) && save(removeEntity(view.config, 'service', service.id)) }, t('remove'))),
     editing ? serviceEditor(service) : null);
+}
+
+/** Move up / move down: the keyboard and single-click alternative to dragging in the sidebar. */
+function moveButtons(kind, id, name) {
+  const button = (delta, key, glyph) => el('button', {
+    type: 'button', className: 'move', title: t(key), 'aria-label': t(`${key}Named`, name),
+    onclick: () => { const next = moveBy(view.config, kind, id, delta); if (next !== view.config) save(next); },
+  }, glyph);
+  return [button(-1, 'moveUp', '↑'), button(1, 'moveDown', '↓')];
 }
 
 function addServiceForm(sectionId) {
@@ -174,6 +174,7 @@ function sectionBlock(section) {
       ...toggles('section', section),
       workspaces.length > 1 ? el('select', { 'aria-label': t('workspace'), onchange: (e) => save(moveSection(view.config, section.id, e.target.value, Number.MAX_SAFE_INTEGER)) },
         ...workspaces.map((w) => el('option', { value: w.id, selected: w.id === section.workspaceId }, w.name))) : null,
+      ...moveButtons('section', section.id, section.name),
       el('button', { type: 'button', className: 'danger', onclick: () => window.confirm(t('confirmRemoveSection', [section.name, String(services.length)])) && save(removeEntity(view.config, 'section', section.id)) }, t('remove'))),
     ...services.map(serviceRow),
     addServiceForm(section.id));
@@ -291,6 +292,14 @@ async function finishFirstRun(start) {
   await send({ type: 'firstRunDone' });
   window.location.hash = '';
   if (start === 'import') setTimeout(() => document.querySelector('.card select')?.focus(), 100);
+  if (start === 'catalogue') {
+    // Straight to picking services: the first section's service list, or the form to make a section first.
+    setTimeout(() => {
+      const target = document.querySelector('.section form select') ?? document.querySelector('.card form input');
+      target?.scrollIntoView({ block: 'center' });
+      target?.focus();
+    }, 100);
+  }
   draw();
 }
 

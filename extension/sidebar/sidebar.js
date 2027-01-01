@@ -8,7 +8,7 @@ import { applyDrop } from './drop.js';
 import { updateEntity } from '../lib/config.js';
 
 const root = document.getElementById('root');
-const t = (key) => browser.i18n.getMessage(key) || key;
+const t = (key, subs) => browser.i18n.getMessage(key, subs) || key;
 const send = (message) => browser.runtime.sendMessage(message);
 let view = null;
 let drag = null;
@@ -24,10 +24,25 @@ async function refresh() {
   }
 }
 
-function closeMenu() { root.querySelector('.menu')?.setAttribute('hidden', ''); }
+const toolsButton = () => root.querySelector('[data-action="tools"]');
+
+function closeMenu({ focusTrigger = false } = {}) {
+  const menu = root.querySelector('.menu');
+  if (!menu || menu.hidden) return;
+  menu.hidden = true;
+  toolsButton()?.setAttribute('aria-expanded', 'false');
+  if (focusTrigger) toolsButton()?.focus();
+}
+
+function openMenu() {
+  const menu = root.querySelector('.menu');
+  menu.hidden = false;
+  toolsButton()?.setAttribute('aria-expanded', 'true');
+  menu.querySelector('button')?.focus();
+}
 
 async function menuAction(action) {
-  closeMenu();
+  closeMenu({ focusTrigger: true });
   const id = view.activeServiceId;
   if (!id) return;
   const service = view.config.services.find((s) => s.id === id);
@@ -62,7 +77,7 @@ root.addEventListener('click', async (e) => {
     return send({ type: 'setLocal', patch: { collapsed: { ...view.local.collapsed, [id]: !view.local.collapsed?.[id] } } });
   }
   switch (target.dataset.action) {
-    case 'tools': { const m = root.querySelector('.menu'); m.toggleAttribute('hidden'); m.querySelector('button')?.focus(); return null; }
+    case 'tools': if (root.querySelector('.menu').hidden) openMenu(); else closeMenu(); return null;
     case 'settings': return browser.runtime.openOptionsPage();
     case 'hide': {
       const hidden = await send({ type: 'hide' });
@@ -75,7 +90,7 @@ root.addEventListener('click', async (e) => {
   }
 });
 
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu({ focusTrigger: true }); });
 document.addEventListener('click', (e) => { if (!e.target.closest('.toolbar')) closeMenu(); });
 
 function dropInfo(e) {

@@ -148,3 +148,32 @@ test('toolbar has page tools and hide to tray, with translated labels', () => {
   const items = [...root.querySelectorAll('.menu [data-action]')].map((x) => x.dataset.action);
   assert.deepEqual(items, ['reload', 'back', 'copyAddress', 'openExternal', 'toggleMute', 'toggleNotify']);
 });
+
+test('a service button names its unread state for screen readers, and the visual badge is hidden from them', () => {
+  const { c, ids, unread } = fixture();
+  const root = draw(c, { ...unread, [ids.i]: { count: 0, dot: false, stale: true } });
+  const label = (id) => root.querySelector(`[data-service-id="${id}"]`).getAttribute('aria-label');
+  assert.equal(label(ids.t), 'Acme Teams, 3 unread');
+  assert.equal(label(ids.s), 'Acme Slack, new messages');
+  assert.equal(label(ids.i), 'Acme Infra, not updated for 10 minutes');
+  assert.equal(root.querySelector(`[data-service-id="${ids.t}"] .badge`).getAttribute('aria-hidden'), 'true');
+});
+
+test('a muted service says so in its label', () => {
+  const { c: c0, ids, unread } = fixture();
+  const c = updateEntity(c0, 'service', ids.t, { muted: true });
+  const root = draw(c, unread);
+  assert.equal(root.querySelector(`[data-service-id="${ids.t}"]`).getAttribute('aria-label'), 'Acme Teams, 3 unread, muted');
+});
+
+test('page tools is a disclosure: a button with aria-expanded controlling a plain list of buttons', () => {
+  const { c, unread } = fixture();
+  const root = draw(c, unread);
+  const trigger = root.querySelector('[data-action="tools"]');
+  const menu = root.querySelector('.menu');
+  assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+  assert.equal(trigger.getAttribute('aria-controls'), menu.id);
+  assert.equal(trigger.hasAttribute('aria-haspopup'), false);
+  assert.equal(menu.getAttribute('role'), null);
+  assert.equal(menu.querySelector('[role="menuitem"]'), null);
+});

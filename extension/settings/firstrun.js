@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+import { el } from '../lib/dom.js';
+
 /** The first-run walkthrough: four short steps. Drawing only; settings.js wires the buttons. */
 export const STEPS = ['start', 'extensions', 'autostart', 'sync'];
 export const RECOMMENDED_EXTENSIONS = [
@@ -12,17 +14,6 @@ export const RECOMMENDED_EXTENSIONS = [
 
 export const addonUrl = (slug) => `https://addons.mozilla.org/firefox/addon/${encodeURIComponent(slug)}/`;
 
-function el(tag, attrs = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v === false || v === null || v === undefined) continue;
-    if (k === 'dataset') Object.assign(node.dataset, v);
-    else if (k === 'className') node.className = v;
-    else node.setAttribute(k, v === true ? '' : String(v));
-  }
-  node.append(...children.filter((c) => c !== null && c !== undefined));
-  return node;
-}
 
 export function renderFirstRun(root, { step, t, autostart = false }) {
   const name = STEPS[step];

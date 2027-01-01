@@ -6,6 +6,7 @@
 import catalogue from '../lib/catalogue.json' with { type: 'json' };
 import { getRule } from '../lib/unread.js';
 import { packConfig } from '../lib/syncstore.js';
+import { moveService, moveSection } from '../lib/config.js';
 
 export const CATALOGUE = catalogue.entries.map((e) => ({ ...e, defaultUrl: getRule(e.type).defaultUrl }));
 export const EXPORT_FORMAT = 'foyer';
@@ -63,4 +64,21 @@ export function exportConfig(config, icons) {
 export function iconNote(config, icons, iconRef) {
   if (!iconRef) return null;
   return packConfig(config, icons).localOnlyIcons.includes(iconRef) ? 'iconLocalOnly' : null;
+}
+
+/**
+ * Moves a service within its section, or a section within its workspace, by
+ * `delta` places (-1 up, +1 down): the keyboard alternative to dragging.
+ * Returns the same config when the move would go past either end.
+ */
+export function moveBy(config, kind, id, delta) {
+  const list = kind === 'service' ? config.services : config.sections;
+  const groupKey = kind === 'service' ? 'sectionId' : 'workspaceId';
+  const item = list.find((x) => x.id === id);
+  if (!item) return config;
+  const group = list.filter((x) => x[groupKey] === item[groupKey]).sort((a, b) => a.order - b.order);
+  const at = group.findIndex((x) => x.id === id);
+  const to = at + delta;
+  if (to < 0 || to >= group.length) return config;
+  return kind === 'service' ? moveService(config, id, item[groupKey], to) : moveSection(config, id, item[groupKey], to);
 }

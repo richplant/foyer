@@ -109,7 +109,9 @@ export function render(root, config, local, totals, activeServiceId, { icons = {
         className: 'section-header', type: 'button', 'aria-expanded': collapsed ? 'false' : 'true', title: t(collapsed ? 'unfoldGroup' : 'foldGroup', [section.name]),
         'aria-label': unreadLabel(t, section.name, totals.section[section.id]),
         draggable: 'true', dataset: { sectionId: section.id },
-      }, chev, el('span', { className: 'name' }, section.name), tag, badge(t, totals.section[section.id]));
+      }, chev, el('span', { className: 'name' }, section.name), tag,
+        // Open groups show their services' own badges; the group's total (still in the aria-label) is shown only while folded.
+        collapsed ? badge(t, totals.section[section.id]) : null);
     const body = collapsed ? null : el('div', { className: 'services' }, ...config.services
       .filter((s) => s.sectionId === section.id).sort(byOrder)
       .map((s) => serviceButton(t, s, totals.service[s.id], s.id === activeServiceId, icons, siteIcons)));

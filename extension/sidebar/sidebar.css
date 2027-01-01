@@ -3,10 +3,10 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /* The layout follows the sidebar's own width (container queries).
- * Rail below 64 px (--rail-max, from the 2027-01-01 width spike: the
- * profile's userChrome.css lets the sidebar go down to 48 px); grid above. */
+ * The rail is below 72 px (--rail-max): a 44 px tile, the default, needs about 70 px of grid, so the
+ * grid starts at 72. The profile's userChrome.css lets the sidebar go down to 48 px. */
 :root {
-  --rail-max: 64px;
+  --rail-max: 72px;
   --row-max: 140px; /* at this width and up, Foyer's buttons and the docked Firefox ones share one row (four 28 px tiles, 4 px apart, 6 px in from each edge) */
   /* light-dark() follows color-scheme: both sides of the page's colours come from one place. */
   --bg: light-dark(#f4f4f6, #1e1f24); --fg: light-dark(#1d1d22, #dddddd); --muted-fg: light-dark(#5f6068, #9a9aa2);
@@ -74,19 +74,24 @@ button.section-header:hover { background: var(--line); }
 .drop-before { box-shadow: -3px 0 0 var(--focus); }
 .drop-after { box-shadow: 3px 0 0 var(--focus); }
 
-/* A group's name wraps between words (inside a word only as a last resort). Where two lines still can't hold
- * typical names ("Globex Corporation" needs about 70 px beside the chevron; the header takes 80 px of overhead),
- * below 150 px, the header shows the short tag chip the rail uses, rather than a cut-off name.
- * Below 110 px the group's unread badge goes too: there is no room beside chevron and chip. */
-@container sidebar (min-width: 64px) and (max-width: 149.98px) {
+/* A group's name wraps between words (inside a word only as a last resort). Measured beside the chevron, a
+ * name column is the sidebar's width minus 50 px in an open group, and minus 74 px in a folded one (which
+ * also shows its unread badge). "Globex Corporation" needs about 70 px for two lines and "Initech Consulting
+ * Ltd" about 80. So below 130 px an open group, and below 150 px a folded one, show the short tag chip the
+ * rail uses rather than a cut-off name. In chip mode a folded group's badge sits on the chip's corner. */
+@container sidebar (min-width: 72px) and (max-width: 129.98px) {
   .section-header { align-items: center; }
   .chev { margin-top: 0; }
   .section-header .name { display: none; }
   .section-header .tag { display: inline-block; }
-  .section-header .badge { margin-block: 0; }
+  .section.collapsed .section-header .badge { position: absolute; top: -4px; right: 0; margin: 0; min-width: 16px; height: 16px; font-size: 10px; }
 }
-@container sidebar (min-width: 64px) and (max-width: 109.98px) {
-  .section-header .badge { display: none; }
+@container sidebar (min-width: 130px) and (max-width: 149.98px) {
+  .section.collapsed .section-header { align-items: center; }
+  .section.collapsed .chev { margin-top: 0; }
+  .section.collapsed .section-header .name { display: none; }
+  .section.collapsed .section-header .tag { display: inline-block; }
+  .section.collapsed .section-header .badge { position: absolute; top: -4px; right: 0; margin: 0; min-width: 16px; height: 16px; font-size: 10px; }
 }
 
 /* One row: the profile's userChrome.css docks Firefox's two buttons in the left half of this row (same
@@ -97,7 +102,7 @@ button.section-header:hover { background: var(--line); }
 }
 
 /* Rail: one icon per row, section tag instead of name, tools stacked. */
-@container sidebar (max-width: 63.98px) {
+@container sidebar (max-width: 71.98px) {
   .sections { padding: 6px 0; align-items: center; }
   .section { border-left: 0; padding-left: 0; display: flex; flex-direction: column; align-items: center; }
   .section-header { justify-content: center; gap: 2px; padding: 2px; margin-bottom: 6px; }
@@ -106,7 +111,7 @@ button.section-header:hover { background: var(--line); }
   .new-group .label { display: none; }
   .section-header .name { display: none; }
   .section-header .tag { display: inline; }
-  .section-header .badge { display: none; }
+  .section.collapsed .section-header .badge { position: absolute; top: -4px; right: 0; margin: 0; min-width: 16px; height: 16px; font-size: 10px; }
   .services { flex-direction: column; align-items: center; }
   .workspaces { flex-direction: column; align-items: center; padding: 6px 0; }
   .ws .name { display: none; }

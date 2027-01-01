@@ -35,8 +35,8 @@
  *  - 140 px and wider: one row. The dock takes the left half of the sidebar's
  *    own button row, which leaves that half empty (the sidebar knows, because
  *    the host reports the dock), so all four buttons are spaced evenly;
- *  - 64 to 140 px: two rows, the dock under the sidebar's row;
- *  - under 64 px (the icon rail): hidden, and the sidebar takes the space back.
+ *  - 72 to 140 px: two rows, the dock under the sidebar's row;
+ *  - under 72 px (the icon rail): hidden, and the sidebar takes the space back.
  * With no sidebar to follow (closed, a pop-up window, or no anchor
  * positioning) the row is 0 px wide and so hidden, rather than lying over the
  * page. Pinned buttons that don't fit go into the toolbar's own overflow menu.
@@ -50,7 +50,7 @@
   anchor-name: --foyer-sidebar; container: foyer-sidebar / inline-size;
   background: var(--foyer-dock-bg) !important;
 }
-@container foyer-sidebar (min-width: 64px) and (max-width: 139.98px) { #sidebar { margin-bottom: var(--foyer-dock) !important; } }
+@container foyer-sidebar (min-width: 72px) and (max-width: 139.98px) { #sidebar { margin-bottom: var(--foyer-dock) !important; } }
 #navigator-toolbox {
   position: fixed !important; position-anchor: --foyer-sidebar; z-index: 10 !important;
   left: 0; width: 0 !important; bottom: 0;
@@ -59,7 +59,7 @@
   border: 0 !important; background: transparent !important;
   pointer-events: none; /* the sidebar's own buttons are under the wide row */
 }
-@container foyer-dock (max-width: 63.98px) { #nav-bar { display: none !important; } }
+@container foyer-dock (max-width: 71.98px) { #nav-bar { display: none !important; } }
 #nav-bar {
   min-height: var(--foyer-dock) !important; padding: 0 6px 6px !important; border: 0 !important;
   background: transparent !important; box-shadow: none !important; color: var(--foyer-dock-fg) !important;

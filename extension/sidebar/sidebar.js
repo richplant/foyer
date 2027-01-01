@@ -119,7 +119,7 @@ async function saveFromView(config) {
   }
 }
 
-const isRail = () => { const w = root.getBoundingClientRect().width; return w > 0 && w < 64; };
+const isRail = () => { const w = root.getBoundingClientRect().width; return w > 0 && w < 72; };
 const sectionOf = (id) => view.config.sections.find((x) => x.id === id);
 const openSettings = (target) => send({ type: 'openSettings', target });
 const toggleFold = (id) => send({ type: 'setLocal', patch: { collapsed: { ...view.local.collapsed, [id]: !view.local.collapsed?.[id] } } });

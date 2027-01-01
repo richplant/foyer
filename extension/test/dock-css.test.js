@@ -15,8 +15,8 @@ test('the sidebar and the dock switch layout at the same widths', () => {
   const side = new Set(widths(sidebar));
   const dock = new Set(widths(chrome));
   assert.ok(side.has('min:140') && dock.has('min:140'), 'one row from 140 px on both sides');
-  assert.ok(side.has('max:63.98') && dock.has('max:63.98'), 'the rail below 64 px on both sides');
-  assert.ok(dock.has('min:64') && dock.has('max:139.98'), 'two rows between, on the sidebar margin');
+  assert.ok(side.has('max:71.98') && dock.has('max:71.98'), 'the rail below 72 px on both sides');
+  assert.ok(dock.has('min:72') && dock.has('max:139.98'), 'two rows between, on the sidebar margin');
 });
 
 test('140 px holds four 28 px tiles with room between them', () => {
@@ -36,9 +36,9 @@ test('the page and the sidebar meet at square corners', () => {
   assert.match(chrome, /#sidebar-box\s*\{\s*border-radius:\s*0\s*!important/);
 });
 
-test('group names wrap in wide sidebars and give way to the tag chip below 150 px', () => {
+test('group names wrap in wide sidebars and give way to the tag chip (below 130 px open, 150 px folded)', () => {
   const side = new Set(widths(sidebar));
-  assert.ok(side.has('max:149.98') && side.has('max:109.98'));
+  assert.ok(side.has('max:129.98') && side.has('max:149.98'));
   assert.match(sidebar, /\.section-header \.name \{[^}]*overflow-wrap: anywhere/);
   assert.doesNotMatch(sidebar, /\.section-header \.name \{[^}]*text-overflow: ellipsis/);
 });

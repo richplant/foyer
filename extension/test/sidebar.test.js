@@ -239,3 +239,13 @@ test('a group being renamed shows a text field in place of the header button', (
   assert.equal(root.querySelectorAll('.rename').length, 1);
   assert.equal(root.querySelector(`.section-header[data-section-id="${ids.globex}"]`).localName, 'button');
 });
+
+test('a group header shows its unread badge only while folded, and the label always has the total', () => {
+  const { c, ids, unread } = fixture();
+  const open = draw(c, unread).querySelector(`.section-header[data-section-id="${ids.acme}"]`);
+  assert.equal(open.querySelector('.badge'), null);
+  assert.match(open.getAttribute('aria-label'), /15 unread|unread/);
+  const folded = draw(c, unread, { collapsed: { [ids.acme]: true } }).querySelector(`.section-header[data-section-id="${ids.acme}"]`);
+  assert.ok(folded.querySelector('.badge'));
+  assert.equal(folded.getAttribute('aria-label'), open.getAttribute('aria-label'));
+});

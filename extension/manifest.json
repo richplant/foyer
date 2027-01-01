@@ -9,18 +9,50 @@
       "id": "foyer@richplant.github.io",
       "strict_min_version": "140.0",
       "update_url": "https://richplant.github.io/foyer/updates.json",
-      "data_collection_permissions": { "required": ["none"] }
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
     }
   },
-  "background": { "scripts": ["background/index.js"], "type": "module" },
+  "background": {
+    "scripts": [
+      "background/index.js"
+    ],
+    "type": "module"
+  },
   "sidebar_action": {
     "default_panel": "sidebar/sidebar.html",
     "default_title": "__MSG_extName__",
     "open_at_install": true
   },
   "permissions": [
-    "storage", "unlimitedStorage", "tabs", "cookies", "contextualIdentities",
-    "nativeMessaging", "webNavigation", "webRequest", "webRequestBlocking", "alarms"
+    "storage",
+    "unlimitedStorage",
+    "tabs",
+    "cookies",
+    "contextualIdentities",
+    "nativeMessaging",
+    "webNavigation",
+    "webRequest",
+    "webRequestBlocking",
+    "alarms"
   ],
-  "host_permissions": ["<all_urls>"]
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content/probe-core.js",
+        "content/unread-probe.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
 }

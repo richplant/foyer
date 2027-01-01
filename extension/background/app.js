@@ -1,0 +1,230 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/**
+ * The background: holds Foyer's state and wires the browser's events to the
+ * modules beside it. Every change to the config or the tabs runs through one
+ * queue, so a sync change, a closed tab and a settings save never interleave.
+ */
+import { validateConfig, createLocalState, workspacesVisible } from '../lib/config.js';
+import { getRule, evaluate, isStale } from '../lib/unread.js';
+import { computeTotals, notificationsFor } from '../lib/totals.js';
+import { loadConfig, saveConfig as writeConfig, onChanged } from './sync.js';
+import { reconcile } from './tabs.js';
+import { createNavigation } from './navigation.js';
+import { createWindowControl } from './window.js';
+import { createNative } from './native.js';
+
+const STALE_ALARM = 'foyer-stale';
+
+export function createApp(browser, { timers = globalThis, now = () => Date.now(), log = console.warn } = {}) {
+  const state = {
+    config: null, icons: {}, items: {}, local: null, mapping: {},
+    unread: {}, lastSignalAt: {}, baselined: new Set(), trayAvailable: null, startedAt: now(),
+  };
+  let queue = Promise.resolve();
+  let resolveReady;
+  const ready = new Promise((r) => { resolveReady = r; });
+
+  function enqueue(fn) {
+    const run = queue.then(fn);
+    queue = run.catch((e) => log('foyer: background task failed', e));
+    return run;
+  }
+
+  async function idle() {
+    let seen;
+    do { seen = queue; await seen; } while (seen !== queue);
+  }
+
+  const serviceIdForTab = (tabId) => Object.keys(state.mapping).find((id) => state.mapping[id].tabId === tabId);
+  const serviceById = (id) => state.config?.services.find((s) => s.id === id);
+  const serviceForCookieStore = (cookieStoreId) => {
+    const id = Object.keys(state.mapping).find((k) => state.mapping[k].cookieStoreId === cookieStoreId);
+    return id ? serviceById(id) : null;
+  };
+
+  const native = createNative(browser, { onMessage: onHostMessage, timers, log });
+  const window = createWindowControl(browser, { trayAvailable: () => state.trayAvailable, sendHost: native.send, log });
+  const navigation = createNavigation(browser, {
+    serviceForCookieStore, isServiceTab: (tabId) => Boolean(serviceIdForTab(tabId)), sendHost: native.send, log,
+  });
+
+  function broadcast(message) {
+    browser.runtime.sendMessage(message).catch(() => {}); // no sidebar open is fine
+  }
+
+  function totals() {
+    return computeTotals(state.config, state.unread);
+  }
+
+  function publish() {
+    native.send({ type: 'state', tray: totals().tray, workspaceCount: state.config.workspaces.length });
+    broadcast({ type: 'changed' });
+  }
+
+  async function reconcileNow() {
+    state.mapping = await reconcile(state.config, browser, browser.storage.local, state.mapping);
+    for (const id of Object.keys(state.unread)) if (!state.mapping[id]) delete state.unread[id];
+    publish();
+  }
+
+  async function reload() {
+    const loaded = await loadConfig(browser);
+    const { ok, errors } = validateConfig(loaded.config);
+    if (!ok) log('foyer: stored config has problems', errors);
+    state.config = loaded.config;
+    state.icons = loaded.icons;
+    state.items = loaded.items;
+    await reconcileNow();
+  }
+
+  function saveConfig(config, icons = state.icons) {
+    return enqueue(async () => {
+      const { ok, errors } = validateConfig(config);
+      if (!ok) throw new Error(`invalid-config: ${errors.join('; ')}`);
+      state.items = await writeConfig(browser, state.items, config, icons);
+      state.config = config;
+      state.icons = icons;
+      await reconcileNow();
+    });
+  }
+
+  async function setLocal(patch) {
+    state.local = { ...state.local, ...patch };
+    await browser.storage.local.set({ local: state.local });
+    broadcast({ type: 'changed' });
+  }
+
+  async function switchTo(serviceId) {
+    await ready;
+    const service = serviceById(serviceId);
+    if (!service) return;
+    if (!state.mapping[serviceId]) await enqueue(reconcileNow);
+    try {
+      await browser.tabs.update(state.mapping[serviceId].tabId, { active: true });
+    } catch {
+      await enqueue(reconcileNow);
+      await browser.tabs.update(state.mapping[serviceId].tabId, { active: true });
+    }
+    const section = state.config.sections.find((s) => s.id === service.sectionId);
+    await setLocal({
+      currentWorkspaceId: section.workspaceId,
+      lastServiceByWorkspace: { ...state.local.lastServiceByWorkspace, [section.workspaceId]: serviceId },
+    });
+  }
+
+  async function onUnreadSignal(tabId, signals) {
+    await ready;
+    const id = serviceIdForTab(tabId);
+    if (!id) return;
+    const service = serviceById(id);
+    const result = evaluate(getRule(service.type), signals ?? {});
+    const before = state.unread[id];
+    const after = { ...result, stale: false };
+    state.unread = { ...state.unread, [id]: after };
+    state.lastSignalAt[id] = now();
+    // The first signal after a (re)load sets the baseline: starting Foyer must not raise a notification per service.
+    const notes = state.baselined.has(id) ? notificationsFor(state.config, { [id]: before ?? { count: 0, dot: false } }, { [id]: after }) : [];
+    state.baselined.add(id);
+    publish();
+    if (notes.length) native.send({ type: 'notify', items: notes.map((n) => ({ ...n, body: '' })) });
+  }
+
+  async function checkStale() {
+    let changed = false;
+    for (const [id, { tabId }] of Object.entries(state.mapping)) {
+      let tab;
+      try { tab = await browser.tabs.get(tabId); } catch { continue; }
+      const stale = isStale(state.lastSignalAt[id] ?? state.startedAt, now(), tab.status === 'complete' && !tab.discarded);
+      const u = state.unread[id];
+      if (u && u.stale !== stale) { state.unread = { ...state.unread, [id]: { ...u, stale } }; changed = true; }
+    }
+    if (changed) publish();
+  }
+
+  function onHostMessage(m) {
+    switch (m?.type) {
+      case 'trayAvailable': state.trayAvailable = Boolean(m.available); break;
+      case 'show':
+        (async () => { if (m.serviceId) await switchTo(m.serviceId); await window.show(); })().catch((e) => log('foyer: show failed', e));
+        break;
+      case 'toggle': window.toggle().catch((e) => log('foyer: toggle failed', e)); break;
+      case 'setGlobal': {
+        const patch = {};
+        if (typeof m.muted === 'boolean') patch.muted = m.muted;
+        if (typeof m.notificationsEnabled === 'boolean') patch.notificationsEnabled = m.notificationsEnabled;
+        ready.then(() => saveConfig({ ...state.config, global: { ...state.config.global, ...patch } })).catch((e) => log('foyer: setGlobal failed', e));
+        break;
+      }
+      case 'quit':
+        browser.windows.getAll({}).then((ws) => Promise.all(ws.map((w) => browser.windows.remove(w.id)))).catch((e) => log('foyer: quit failed', e));
+        break;
+      default: log('foyer: unknown host message', m?.type);
+    }
+  }
+
+  /** Messages from the sidebar and settings pages (no sender.tab) and from the content script (sender.tab). */
+  async function onMessage(msg, sender) {
+    if (sender?.id !== browser.runtime.id) throw new Error('not-allowed');
+    const fromPage = Boolean(sender.tab);
+    if (msg?.type === 'probeConfig' && fromPage) {
+      await ready;
+      const id = serviceIdForTab(sender.tab.id);
+      if (!id) return null;
+      const rule = getRule(serviceById(id).type);
+      return { mode: rule.mode, dom: rule.dom ?? null };
+    }
+    if (msg?.type === 'unread' && fromPage) return onUnreadSignal(sender.tab.id, msg.signals);
+    if (fromPage) throw new Error('not-allowed');
+    await ready;
+    switch (msg?.type) {
+      case 'getState':
+        return { config: state.config, icons: state.icons, local: state.local, totals: totals(), workspacesVisible: workspacesVisible(state.config), trayAvailable: state.trayAvailable };
+      case 'switchTo': return switchTo(msg.serviceId);
+      case 'saveConfig': return saveConfig(msg.config, msg.icons ?? state.icons);
+      case 'setLocal': return setLocal(msg.patch ?? {});
+      case 'hide': return window.hide();
+      case 'reloadService': {
+        const m = state.mapping[msg.serviceId];
+        if (m) await browser.tabs.reload?.(m.tabId);
+        return null;
+      }
+      default: throw new Error(`unknown-message:${msg?.type}`);
+    }
+  }
+
+  function start() {
+    // Listeners are registered before anything is awaited, so no early event is missed.
+    browser.runtime.onMessage.addListener((msg, sender) => onMessage(msg, sender));
+    browser.webRequest.onBeforeRequest.addListener((d) => navigation.onBeforeRequest(d), { urls: ['<all_urls>'], types: ['main_frame'] }, ['blocking']);
+    browser.tabs.onCreated.addListener((t) => navigation.onTabCreated(t));
+    browser.windows.onCreated.addListener((w) => navigation.onWindowCreated(w));
+    browser.windows.onRemoved.addListener((id) => navigation.onWindowRemoved(id));
+    browser.tabs.onRemoved.addListener((tabId, info) => {
+      navigation.onTabRemoved(tabId);
+      if (!info?.isWindowClosing && serviceIdForTab(tabId)) enqueue(reconcileNow);
+    });
+    browser.tabs.onUpdated.addListener((tabId, change) => {
+      if (change?.status === 'loading') { const id = serviceIdForTab(tabId); if (id) state.baselined.delete(id); }
+    });
+    browser.alarms.onAlarm.addListener((a) => { if (a.name === STALE_ALARM) enqueue(checkStale); });
+    onChanged(browser, () => enqueue(reload));
+    native.connect();
+
+    enqueue(async () => {
+      await navigation.init();
+      const { local } = await browser.storage.local.get('local');
+      await reload();
+      state.local = local ?? createLocalState(state.config);
+      browser.alarms.create(STALE_ALARM, { periodInMinutes: 1 });
+      resolveReady();
+    });
+  }
+
+  return {
+    start, ready, idle, state, window, saveConfig, switchTo, onUnreadSignal, setLocal,
+    reconcileNow: () => enqueue(reconcileNow),
+  };
+}

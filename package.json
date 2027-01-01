@@ -6,7 +6,7 @@
   "license": "MPL-2.0",
   "type": "module",
   "scripts": {
-    "test": "node --test extension/test/",
+    "test": "node --test \"extension/test/*.test.js\"",
     "lint": "web-ext lint --source-dir extension --self-hosted --ignore-files \"test/**\""
   },
   "devDependencies": {

@@ -35,3 +35,10 @@ test('the page and the sidebar meet at square corners', () => {
   assert.match(chrome, /\.browserContainer\s*\{\s*border-radius:\s*0\s*!important/);
   assert.match(chrome, /#sidebar-box\s*\{\s*border-radius:\s*0\s*!important/);
 });
+
+test('group names wrap in wide sidebars and give way to the tag chip below 150 px', () => {
+  const side = new Set(widths(sidebar));
+  assert.ok(side.has('max:149.98') && side.has('max:109.98'));
+  assert.match(sidebar, /\.section-header \.name \{[^}]*overflow-wrap: anywhere/);
+  assert.doesNotMatch(sidebar, /\.section-header \.name \{[^}]*text-overflow: ellipsis/);
+});

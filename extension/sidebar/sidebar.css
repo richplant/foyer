@@ -30,19 +30,21 @@ button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; bor
 
 .sections { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 16px; }
 .section { border-left: 3px solid; padding-left: 7px; }
-.section-header { display: flex; align-items: center; gap: 6px; width: 100%; font-weight: 600; font-size: 11px; margin-bottom: 6px; padding: 3px 4px; border-radius: 6px; white-space: nowrap; position: relative; text-align: start; }
+.section-header { display: flex; align-items: flex-start; gap: 6px; width: 100%; font-weight: 600; font-size: 11px; line-height: 14px; margin-bottom: 6px; padding: 3px 4px; border-radius: 6px; position: relative; text-align: start; }
 button.section-header:hover { background: var(--line); }
-.section-header .name { overflow: hidden; text-overflow: ellipsis; user-select: none; }
+.section-header .name { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: none; } /* wraps between words; inside a word only as a last resort */
+.rename { align-self: center; }
 /* Disclosure chevron: down when open, right when folded. */
-.chev { flex: none; width: 6px; height: 6px; margin: 0 2px; border-right: 2px solid var(--muted-fg); border-bottom: 2px solid var(--muted-fg); transform: rotate(45deg) translate(-1px, -1px); transition: transform .12s; }
+.chev { flex: none; width: 6px; height: 6px; margin: 3px 2px 0; border-right: 2px solid var(--muted-fg); border-bottom: 2px solid var(--muted-fg); transform: rotate(45deg) translate(-1px, -1px); transition: transform .12s; }
 .section.collapsed .chev { transform: rotate(-45deg); }
 @media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
 .rename { flex: 1; min-width: 0; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--focus); border-radius: 4px; padding: 1px 4px; }
 .new-group { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; padding: 8px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted-fg); }
 .new-group:hover { background: var(--line); color: var(--fg); }
 .new-group .plus { font-size: 16px; line-height: 1; }
+.new-group .label { white-space: nowrap; }
 .section-header .tag { display: none; font-size: 9px; font-weight: 700; text-transform: uppercase; padding: 1px 4px; border-radius: 3px; color: #fff; }
-.section-header .badge { position: static; margin-left: auto; }
+.section-header .badge { position: static; margin-left: auto; margin-block: -2px; flex: none; } /* centred on the first line */
 .section.collapsed .section-header { opacity: .8; }
 .services { display: flex; flex-wrap: wrap; gap: 12px; }
 
@@ -71,6 +73,21 @@ button.section-header:hover { background: var(--line); }
 
 .drop-before { box-shadow: -3px 0 0 var(--focus); }
 .drop-after { box-shadow: 3px 0 0 var(--focus); }
+
+/* A group's name wraps between words (inside a word only as a last resort). Where two lines still can't hold
+ * typical names ("Globex Corporation" needs about 70 px beside the chevron; the header takes 80 px of overhead),
+ * below 150 px, the header shows the short tag chip the rail uses, rather than a cut-off name.
+ * Below 110 px the group's unread badge goes too: there is no room beside chevron and chip. */
+@container sidebar (min-width: 64px) and (max-width: 149.98px) {
+  .section-header { align-items: center; }
+  .chev { margin-top: 0; }
+  .section-header .name { display: none; }
+  .section-header .tag { display: inline-block; }
+  .section-header .badge { margin-block: 0; }
+}
+@container sidebar (min-width: 64px) and (max-width: 109.98px) {
+  .section-header .badge { display: none; }
+}
 
 /* One row: the profile's userChrome.css docks Firefox's two buttons in the left half of this row (same
  * breakpoint, 140 px, on #sidebar-box), so this row keeps to the right half. Each half spaces its two

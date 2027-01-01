@@ -9,6 +9,7 @@ Foyer is built on Firefox. It runs the official Firefox release on a profile of 
 ## What it does
 
 - **Each service in its own container.** Every service has its own cookies, storage and cache, so two Slack workspaces or three Gmail accounts stay signed in side by side.
+- **Tell services apart at a glance.** Each service shows its site's own icon (taken from the page once it has loaded), or an icon you upload, with an optional mark to tell two accounts apart. Set the icon size in Settings; it applies to this computer only.
 - **Unread counts** on each service, section and workspace, and in the tray icon. Services that can only say "something new" show a dot.
 - **Notifications** from Foyer itself, titled with the section and service ("Acme · Teams: 2 new"). Mute a service, a section, a workspace or everything, and turn notifications off at any of those levels.
 - **Close to the tray.** Hiding minimises the window; the tray icon shows it again. Foyer can start at login.
@@ -19,15 +20,19 @@ Foyer is built on Firefox. It runs the official Firefox release on a profile of 
 
 ## Install
 
-Foyer is packaged as a Flatpak for x86_64. Until it's on Flathub, build it from this repository:
+Foyer is packaged as a Flatpak for x86_64. Until it's on Flathub, download `foyer.flatpak` from the [latest release](https://github.com/richplant/foyer/releases/latest) and install it. The Flathub remote supplies the runtime it needs:
 
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak-builder --user --install --install-deps-from=flathub --force-clean build packaging/io.github.richplant.Foyer.yml
+flatpak install --user foyer.flatpak
 flatpak run io.github.richplant.Foyer
 ```
 
-To move it to another computer, make a bundle: `flatpak build-bundle ~/.local/share/flatpak/repo foyer.flatpak io.github.richplant.Foyer`, then `flatpak install --user foyer.flatpak` there.
+A bundle doesn't update itself: install the next release's bundle the same way. To build it from this repository instead:
+
+```sh
+flatpak-builder --user --install --install-deps-from=flathub --force-clean build packaging/io.github.richplant.Foyer.yml
+```
 
 The Firefox inside Foyer updates with the Flatpak. The Foyer extension updates itself, like any Firefox add-on.
 

@@ -70,9 +70,12 @@
 /* One row: the left half, no side padding, as the sidebar's right half. */
 @container foyer-dock (min-width: 140px) { #nav-bar { width: 50cqw; padding-inline: 0 !important; } }
 /* Spread the two buttons evenly, as the sidebar spreads its own: auto
- * margins, so the toolbar's empty helper elements take no share. */
+ * margins, so the toolbar's empty helper elements take no share. Firefox
+ * makes the buttons' container grow to fill the row (and that wins over a
+ * flex override), so its width is capped at its content instead. */
 #nav-bar-customization-target,
 #PanelUI-button { flex: none !important; margin-inline: auto !important; }
+#nav-bar-customization-target { max-width: max-content !important; }
 #sidebar-splitter { width: 1px !important; min-width: 1px !important; background: var(--foyer-dock-hover) !important; border: 0 !important; }
 
 /* Sidebar: no header with a close button, so the services can't be closed

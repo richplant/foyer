@@ -1,0 +1,44 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/* Foyer's window: the services sidebar and the page, with one slim strip
+ * that keeps the extension buttons and Firefox's menu reachable.
+ * Only stable element IDs are used. The launcher copies this file into the
+ * profile at every start, so updates apply. */
+
+/* Tab bar: services are switched from the sidebar. */
+#TabsToolbar { visibility: collapse !important; }
+
+/* Menu bar (the Alt menu). */
+#toolbar-menubar { visibility: collapse !important; }
+
+/* Bookmarks bar. */
+#PersonalToolbar { visibility: collapse !important; }
+
+/* Address bar and page navigation: the sidebar's page tools cover reload,
+ * back, copy address and open in the default browser. */
+#urlbar-container,
+#search-container,
+#back-button,
+#forward-button,
+#stop-reload-button,
+#home-button,
+#nav-bar toolbarspring { display: none !important; }
+
+/* The strip that is left: extension buttons (#unified-extensions-button and
+ * pinned extension buttons) and Firefox's menu (#PanelUI-menu-button, for
+ * Sync and add-ons), pushed to the right and kept short. */
+#nav-bar { min-height: 0 !important; padding-block: 1px !important; }
+#nav-bar-customization-target { flex: 1 !important; justify-content: flex-end !important; }
+
+/* Sidebar: no header with a close button, so the services can't be closed
+ * away (#sidebar-panel-header in the current sidebar, #sidebar-header in the
+ * legacy one), and no minimum width, so it can shrink to a rail (48 px is the
+ * smallest the spike of 2027-01-01 found useful). */
+#sidebar-panel-header,
+#sidebar-header { display: none !important; }
+#sidebar-box { min-width: 48px !important; }
+
+/* The revamped sidebar's own launcher strip: Foyer's sidebar replaces it. */
+sidebar-main { display: none !important; }

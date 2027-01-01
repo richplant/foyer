@@ -1,0 +1,105 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/**
+ * Draws the sidebar from plain data. No browser APIs: sidebar.js wires the
+ * events (by data attributes) and passes a translation function.
+ * Rail or grid is decided by CSS container queries, not here: both the
+ * section name and its tag are always present.
+ */
+import { workspacesVisible } from '../lib/config.js';
+import { getRule, STALE_AFTER_MS } from '../lib/unread.js';
+import { el } from '../lib/dom.js';
+import { tileColour } from '../lib/tiles.js';
+
+const STALE_MINUTES = String(STALE_AFTER_MS / 60000);
+
+const ENGLISH = {
+  hideToTray: 'Hide to tray', pageTools: 'Page tools', settings: 'Settings', reload: 'Reload', back: 'Back',
+  copyAddress: 'Copy address', openExternal: 'Open in default browser', toggleMute: 'Mute or unmute this service',
+  toggleNotify: 'Turn notifications on or off', staleHint: 'Not updated for $1 minutes', workspaces: 'Workspaces',
+  a11yUnread: '$1 unread', a11yNew: 'new messages', a11yMuted: 'muted', a11yStale: 'not updated for $1 minutes',
+};
+const english = (key, subs = []) => (ENGLISH[key] ?? key).replace(/\$(\d)/g, (_, n) => subs[n - 1] ?? '');
+
+const byOrder = (a, b) => a.order - b.order;
+
+/** {count, dot, muted, stale} → a badge element or null. */
+function badge(t, total) {
+  if (!total) return null;
+  const hasCount = typeof total.count === 'number' && total.count > 0;
+  if (!hasCount && !total.dot && !total.stale) return null;
+  const classes = ['badge'];
+  if (!hasCount && total.dot) classes.push('dot');
+  if (total.muted) classes.push('muted');
+  if (total.stale) classes.push('stale');
+  const text = hasCount ? (total.count > 99 ? '99+' : String(total.count)) : '';
+  return el('span', { className: classes.join(' '), title: total.stale ? t('staleHint', [STALE_MINUTES]) : null, 'aria-hidden': 'true' }, text);
+}
+
+/** A name and its unread state, for screen readers (badges themselves are visual only). */
+function unreadLabel(t, name, total) {
+  const parts = [name];
+  if (total?.stale) parts.push(t('a11yStale', [STALE_MINUTES]));
+  else if (typeof total?.count === 'number' && total.count > 0) parts.push(t('a11yUnread', [String(total.count)]));
+  else if (total?.dot) parts.push(t('a11yNew'));
+  if (total?.muted) parts.push(t('a11yMuted'));
+  return parts.join(', ');
+}
+
+function serviceButton(t, service, total, active, icons) {
+  const rule = getRule(service.type);
+  const src = service.iconRef ? icons[service.iconRef] : null;
+  const face = src
+    ? el('img', { src, alt: '', draggable: 'false' })
+    : el('span', { className: 'tile', style: { backgroundColor: tileColour(rule.type) } }, (rule.name || service.name || '?').slice(0, 1).toUpperCase());
+  return el('button', {
+    className: `svc${active ? ' on' : ''}`, type: 'button', title: service.name, 'aria-label': unreadLabel(t, service.name, total),
+    'aria-current': active ? 'page' : null, draggable: 'true', dataset: { serviceId: service.id },
+  }, face, service.mark ? el('span', { className: 'mark' }, service.mark) : null, badge(t, total));
+}
+
+function workspaceSwitcher(t, config, local, totals) {
+  const chips = [...config.workspaces].sort(byOrder).map((w) => el('button', {
+    className: `ws${w.id === local.currentWorkspaceId ? ' on' : ''}`, type: 'button', title: w.name,
+    'aria-label': unreadLabel(t, w.name, totals.workspace[w.id]), 'aria-current': w.id === local.currentWorkspaceId ? 'true' : null,
+    dataset: { workspaceId: w.id }, style: { borderColor: w.colour },
+  }, el('span', { className: 'name' }, w.name), el('span', { className: 'tag' }, w.tag || w.name), badge(t, totals.workspace[w.id])));
+  return el('nav', { className: 'workspaces' }, ...chips);
+}
+
+function toolbar(t) {
+  // A disclosure (button + list of buttons), not an ARIA menu: Tab moves through it, Escape closes it.
+  const menu = el('div', { className: 'menu', id: 'page-tools', hidden: true },
+    ...['reload', 'back', 'copyAddress', 'openExternal', 'toggleMute', 'toggleNotify']
+      .map((a) => el('button', { type: 'button', dataset: { action: a } }, t(a))));
+  return el('div', { className: 'toolbar' },
+    el('button', { type: 'button', className: 'tool', title: t('pageTools'), 'aria-label': t('pageTools'), 'aria-expanded': 'false', 'aria-controls': 'page-tools', dataset: { action: 'tools' } }, '⋯'),
+    el('button', { type: 'button', className: 'tool', title: t('settings'), 'aria-label': t('settings'), dataset: { action: 'settings' } }, '⚙'),
+    el('button', { type: 'button', className: 'tool', title: t('hideToTray'), 'aria-label': t('hideToTray'), dataset: { action: 'hide' } }, '⤓'),
+    menu);
+}
+
+export function render(root, config, local, totals, activeServiceId, { icons = {}, t = english } = {}) {
+  const workspaceId = config.workspaces.some((w) => w.id === local.currentWorkspaceId) ? local.currentWorkspaceId : [...config.workspaces].sort(byOrder)[0].id;
+  const view = { ...local, currentWorkspaceId: workspaceId };
+  const parts = [];
+  if (workspacesVisible(config)) parts.push(workspaceSwitcher(t, config, view, totals));
+
+  const sections = config.sections.filter((s) => s.workspaceId === workspaceId).sort(byOrder).map((section) => {
+    const collapsed = Boolean(local.collapsed?.[section.id]);
+    const header = el('button', {
+      className: 'section-header', type: 'button', 'aria-expanded': collapsed ? 'false' : 'true', title: section.name,
+      'aria-label': unreadLabel(t, section.name, totals.section[section.id]),
+      draggable: 'true', dataset: { sectionId: section.id },
+    }, el('span', { className: 'name' }, section.name), el('span', { className: 'tag', style: { backgroundColor: section.colour } }, section.tag || section.name.slice(0, 3)), badge(t, totals.section[section.id]));
+    const body = collapsed ? null : el('div', { className: 'services' }, ...config.services
+      .filter((s) => s.sectionId === section.id).sort(byOrder)
+      .map((s) => serviceButton(t, s, totals.service[s.id], s.id === activeServiceId, icons)));
+    return el('section', { className: `section${collapsed ? ' collapsed' : ''}`, dataset: { sectionId: section.id }, style: { borderColor: section.colour } }, header, body);
+  });
+
+  parts.push(el('div', { className: 'sections' }, ...sections), toolbar(t));
+  root.replaceChildren(...parts);
+}

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Foyer
+GenericName=Messaging and Mail
+Comment=Your messaging, mail and chat services in one window, each in its own container
+Exec=foyer
+Icon=io.github.richplant.Foyer
+Terminal=false
+Categories=Network;InstantMessaging;Email;
+Keywords=slack;teams;gmail;outlook;whatsapp;discord;chat;mail;workspace;
+StartupNotify=true
+StartupWMClass=io.github.richplant.Foyer
+SingleMainWindow=true

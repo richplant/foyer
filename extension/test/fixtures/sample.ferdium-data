@@ -1,0 +1,12 @@
+{
+  "username": "someone",
+  "lastname": "Example",
+  "mail": "someone@example.com",
+  "services": [
+    { "id": 11, "serviceId": "aaaa-1", "name": "Acme Slack", "recipeId": "slack", "settings": { "team": "acme", "isMuted": false } },
+    { "id": 12, "service_id": "aaaa-2", "name": "Acme Cloud", "recipe_id": "nextcloud", "settings": "{\"customUrl\":\"https://cloud.acme.example/\"}" }
+  ],
+  "workspaces": [
+    { "name": "Acme", "order": 0, "services": ["aaaa-1", "aaaa-2"], "data": "{}" }
+  ]
+}

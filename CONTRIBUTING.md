@@ -1,0 +1,57 @@
+# Contributing to Foyer
+
+## How the pieces fit
+
+| Part | Where | What it does |
+|---|---|---|
+| Extension | `extension/` | The sidebar, settings, first run, imports, containers and tabs, unread detection, link handling. Manifest V3, no build step. |
+| Host | `host/foyer_host/` | `foyer-host`: the tray icon (StatusNotifierItem), its menu, notifications, raising the window, start at login. Firefox starts it through native messaging. `foyer`: the launcher that prepares the profile and starts Firefox. |
+| Profile | `host/foyer_host/profile/` | `policies.json` (installed into Firefox's `distribution/` folder) and `userChrome.css`. |
+| Packaging | `packaging/` | The Flatpak manifest, desktop entry, AppStream metainfo and icons. |
+
+The extension and the host talk over native messaging; the messages are in [host/PROTOCOL.md](host/PROTOCOL.md).
+
+## Running the tests
+
+```sh
+npm ci
+npm test          # extension unit tests (node:test + jsdom)
+npm run lint      # web-ext lint
+
+cd host
+python -m venv .venv && .venv/bin/pip install -e '.[test]'
+.venv/bin/pytest -q   # needs dbus-daemon; the tests start a private bus
+```
+
+To try the extension by hand, load `extension/manifest.json` as a temporary add-on from `about:debugging` in a Firefox profile you don't mind filling with test services.
+
+Fixtures and examples use made-up names only (Acme, Globex, `example.com`). Never commit real exports, addresses or account names.
+
+## Adding unread detection for a service
+
+Unread rules are data, in `extension/lib/rules.json`. Each rule has:
+
+- `type`: a short id (`slack`), also used by the catalogue and importers
+- `name` and `defaultUrl`
+- `mode`: `count` (a number), `dot` (something new, no number) or `none`
+- `title.count` / `title.dot`: a regular expression run on the page title. For `count`, the first group is the number.
+- `dom`: `{ "selector": "...", "sum": true|false }`, read by the content script when the title doesn't carry the count. With `sum`, the count is the number of matching elements; otherwise it's the number in the first match's text. In `dot` mode, any match means "something new".
+- `idps`: domains of the service's sign-in pages, which stay inside the service instead of opening in the browser
+- `verified`: the date you checked the rule against the live service, or `null`
+
+Steps:
+
+1. Sign in to the service in a test profile and find where it shows unread messages: the title is best, then the page.
+2. Add the rule to `rules.json`, and an entry to `extension/lib/catalogue.json` so people can pick it (`needs`: `none`, `team`, `host` or `url`).
+3. Add cases to `extension/test/unread.test.js` with sample titles or a small HTML fixture, including "nothing unread".
+4. If an importer should recognise it, add its Ferdium recipe id to the `RECIPES` map in `extension/lib/imports/ferdium.js`, or its host to `extension/lib/imports/guess.js`.
+5. Run `npm test` and `npm run lint`, and set `verified` to today's date once it works against the real service.
+
+## Commits and pull requests
+
+- Conventional Commits (`feat(extension): …`, `fix(host): …`), UK English.
+- One concern per commit; tests with the change.
+- Releases: bump `extension/manifest.json` `version`, merge to `main`, and push a tag `vX.Y.Z` on that commit. `release.yml` checks the tag is on `main` and matches the version, signs the extension with Mozilla (unlisted) and attaches `foyer.xpi` to the GitHub release. When it finishes, `pages.yml` publishes `updates.json` to GitHub Pages.
+- If a release fails part-way, re-run its failed jobs: the signed `foyer.xpi` is kept as a workflow artifact right after signing, so a re-run attaches it instead of signing again (Mozilla signs each version once). `pages.yml` can also be run by hand.
+- If signing itself timed out while Mozilla was still reviewing, download the signed file from the Add-on Developer Hub once it's ready and attach it: `gh release create vX.Y.Z foyer.xpi` (or `gh release upload vX.Y.Z foyer.xpi`), then run `pages.yml`.
+- Repository settings: the "Release tags" ruleset lets only admins create, move or delete `v*` tags. The Mozilla keys (`AMO_JWT_ISSUER`, `AMO_JWT_SECRET`) are secrets of the `release` environment, which only `v*` tags may use and which needs the owner's approval: after pushing a tag, approve the waiting deployment on the run's page under Actions.

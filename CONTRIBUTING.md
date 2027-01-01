@@ -42,9 +42,9 @@ Unread rules are data, in `extension/lib/rules.json`. Each rule has:
 Steps:
 
 1. Sign in to the service in a test profile and find where it shows unread messages: the title is best, then the page.
-2. Add the rule to `rules.json`, and an entry to `extension/settings/catalogue.json` so people can pick it (`needs`: `none`, `team`, `host` or `url`).
+2. Add the rule to `rules.json`, and an entry to `extension/lib/catalogue.json` so people can pick it (`needs`: `none`, `team`, `host` or `url`).
 3. Add cases to `extension/test/unread.test.js` with sample titles or a small HTML fixture, including "nothing unread".
-4. If an importer should recognise it, add its recipe name or host to `extension/lib/imports/ferdium.js` (`recipeType`) or `guess.js`.
+4. If an importer should recognise it, add its Ferdium recipe id to the `RECIPES` map in `extension/lib/imports/ferdium.js`, or its host to `extension/lib/imports/guess.js`.
 5. Run `npm test` and `npm run lint`, and set `verified` to today's date once it works against the real service.
 
 ## Commits and pull requests

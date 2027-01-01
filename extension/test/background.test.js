@@ -344,7 +344,8 @@ test('the settings page, open in a tab, may save the config', async () => {
   const settings = b._.addTab({ url: b.runtime.getURL('settings/settings.html') });
   const sender = { id: b.runtime.id, tab: { id: settings.id }, url: settings.url };
   const next = addService(config, { sectionId: config.sections[0].id, name: 'Service S', type: 'slack', url: 'https://s.slack.com/' });
-  await b.runtime.onMessage.fire({ type: 'saveConfig', config: next.config }, sender)[0];
+  const { revision } = await b.runtime.onMessage.fire({ type: 'getState' }, sender)[0];
+  await b.runtime.onMessage.fire({ type: 'saveConfig', config: next.config, baseRevision: revision }, sender)[0];
   assert.equal(app.state.config.services.length, 5);
 });
 
@@ -594,4 +595,37 @@ test('native: a host that answers and then dies at once still backs off', () => 
   now += 60_000;
   b._.ports.at(-1).onDisconnect.fire({});
   assert.equal(delays.at(-1), 1000);
+});
+
+test('sync: a save from a page whose view is older than the last sync change is refused', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const app = await boot(b, config);
+  const settings = b._.addTab({ url: b.runtime.getURL('settings/settings.html') });
+  const sender = { tab: settings, url: settings.url, id: b.runtime.id };
+  const seen = await b.runtime.onMessage.fire({ type: 'getState' }, sender)[0];
+  // Another device adds a service while the page still shows the old view.
+  const next = addService(config, { sectionId: config.sections[0].id, name: 'Remote', type: 'slack', url: 'https://remote.slack.com/' });
+  await b.storage.sync.set({ [`svc:${next.id}`]: packConfig(next.config, {}).items[`svc:${next.id}`] });
+  await app.idle();
+  const remoteStore = cookieStoreOf(app, next.id);
+  const stale = updateEntity(seen.config, 'service', ids.A, { muted: true });
+  await assert.rejects(b.runtime.onMessage.fire({ type: 'saveConfig', config: stale, baseRevision: seen.revision }, sender)[0], /config-changed/);
+  await app.idle();
+  assert.ok((await b.storage.sync.get(`svc:${next.id}`))[`svc:${next.id}`], 'the remote service stays in sync');
+  assert.ok(b._.identities.some((i) => i.cookieStoreId === remoteStore), 'and keeps its container');
+  // After refreshing, the same change goes through.
+  const fresh = await b.runtime.onMessage.fire({ type: 'getState' }, sender)[0];
+  await b.runtime.onMessage.fire({ type: 'saveConfig', config: updateEntity(fresh.config, 'service', ids.A, { muted: true }), baseRevision: fresh.revision }, sender)[0];
+  await app.idle();
+  assert.equal(app.state.config.services.find((s) => s.id === ids.A).muted, true);
+  assert.ok(app.state.config.services.some((s) => s.id === next.id));
+});
+
+test('a save from a page without a base revision is refused', async () => {
+  const b = createFakeBrowser();
+  const { config } = fixture();
+  await boot(b, config);
+  const settings = b._.addTab({ url: b.runtime.getURL('settings/settings.html') });
+  await assert.rejects(b.runtime.onMessage.fire({ type: 'saveConfig', config }, { tab: settings, url: settings.url, id: b.runtime.id })[0], /config-changed/);
 });

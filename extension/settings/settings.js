@@ -33,7 +33,13 @@ const byOrder = (a, b) => a.order - b.order;
 async function save(config, icons = view.icons) {
   const { ok, errors } = validateConfig(config);
   if (!ok) { showError(errors.join('\n')); return; }
-  try { await send({ type: 'saveConfig', config, icons }); } catch (e) { showError(String(e.message ?? e)); }
+  try {
+    await send({ type: 'saveConfig', config, icons, baseRevision: view.revision });
+  } catch (e) {
+    const message = String(e.message ?? e);
+    if (message.includes('config-changed')) { await refresh(); showError(t('configChanged')); return; }
+    showError(message);
+  }
 }
 
 function showError(text) {

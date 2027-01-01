@@ -177,3 +177,15 @@ test('page tools is a disclosure: a button with aria-expanded controlling a plai
   assert.equal(menu.getAttribute('role'), null);
   assert.equal(menu.querySelector('[role="menuitem"]'), null);
 });
+
+test('section headers and workspace chips name their unread totals, and the current workspace is marked', () => {
+  const { c: c0, ids, unread } = fixture();
+  const home = addWorkspace(c0, { name: 'Home', tag: 'HOME', colour: '#805ad5' });
+  const root = draw(home.config, unread, { collapsed: { [ids.acme]: true } });
+  const header = root.querySelector(`.section-header[data-section-id="${ids.acme}"]`);
+  assert.equal(header.getAttribute('aria-label'), 'Acme, 15 unread');
+  const chip = root.querySelector(`.ws[data-workspace-id="${ids.ws}"]`);
+  assert.equal(chip.getAttribute('aria-label'), 'Work, 15 unread');
+  assert.equal(chip.getAttribute('aria-current'), 'true');
+  assert.equal(root.querySelector(`.ws[data-workspace-id="${home.id}"]`).getAttribute('aria-current'), null);
+});

@@ -362,5 +362,20 @@
   },
   "syncConfigRejected": {
     "message": "Your synced setup comes from a newer version of Foyer. Update Foyer on this computer before changing settings."
+  },
+  "configChanged": {
+    "message": "Your setup changed on another device, so that change wasn't saved. Here's the latest: please make it again."
+  },
+  "saveFailed": {
+    "message": "That change couldn't be saved."
+  },
+  "sidebarNotReady": {
+    "message": "Foyer is starting…"
+  },
+  "addressCopied": {
+    "message": "Address copied."
+  },
+  "copyFailed": {
+    "message": "The address couldn't be copied."
   }
 }

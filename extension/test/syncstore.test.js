@@ -126,3 +126,9 @@ test('unpackItems reports a partial store when services or sections arrive befor
 test('a store with settings but no workspace is partial', () => {
   assert.equal(unpackItems({ meta: { version: 1, global: { muted: true, notificationsEnabled: true } } }).partial, true);
 });
+
+test('the default workspace has a stable id, so reloads and other fresh devices agree on it', () => {
+  const meta = { meta: { version: 1, global: { muted: true, notificationsEnabled: true } } };
+  assert.equal(unpackItems(meta).config.workspaces[0].id, unpackItems(meta).config.workspaces[0].id);
+  assert.equal(createEmptyConfig().workspaces[0].id, createEmptyConfig().workspaces[0].id);
+});

@@ -6,21 +6,54 @@
 import { render } from './render.js';
 import { applyDrop } from './drop.js';
 import { updateEntity } from '../lib/config.js';
+import { focusKey, findByKey, latestOnly } from './view.js';
 
 const root = document.getElementById('root');
 const t = (key, subs) => browser.i18n.getMessage(key, subs) || key;
 const send = (message) => browser.runtime.sendMessage(message);
 let view = null;
 let drag = null;
+const latest = latestOnly();
+const statusLine = document.getElementById('status');
+
+/** Says something to everyone, screen readers included (a title change alone isn't announced). */
+function say(text) {
+  statusLine.textContent = text;
+}
 
 async function refresh() {
-  view = await send({ type: 'getState' });
+  let next;
+  try {
+    next = await latest(send({ type: 'getState' }));
+  } catch (e) {
+    say(t('sidebarNotReady'));
+    setTimeout(refresh, 1000); // the background is starting or restarting
+    return;
+  }
+  if (!next) return; // a newer refresh is on its way
+  if (statusLine.textContent === t('sidebarNotReady')) say('');
+  view = next;
+  // A redraw replaces every control: keep focus and an open page-tools list where they were.
+  const focused = focusKey(document.activeElement);
+  const menuOpen = root.querySelector('.menu') && !root.querySelector('.menu').hidden;
   render(root, view.config, view.local, view.totals, view.activeServiceId, { icons: view.icons, t });
   if (view.config.services.length === 0) {
     const p = document.createElement('p');
     p.className = 'notice';
     p.textContent = t('emptySidebar');
     root.querySelector('.sections').append(p);
+  }
+  if (menuOpen) { root.querySelector('.menu').hidden = false; toolsButton()?.setAttribute('aria-expanded', 'true'); }
+  findByKey(root, focused)?.focus();
+}
+
+/** Saves a change made from the current view; a refused save (the view was out of date) is explained. */
+async function saveFromView(config) {
+  try {
+    await send({ type: 'saveConfig', config, baseRevision: view.revision });
+  } catch (e) {
+    say(String(e.message ?? e).includes('config-changed') ? t('configChanged') : t('saveFailed'));
+    await refresh();
   }
 }
 
@@ -50,13 +83,15 @@ async function menuAction(action) {
     case 'reload': return send({ type: 'reloadService', serviceId: id });
     case 'back': return send({ type: 'goBack', serviceId: id });
     case 'copyAddress': {
-      const url = await send({ type: 'currentUrl', serviceId: id });
-      if (url) await navigator.clipboard.writeText(url);
+      try {
+        const url = await send({ type: 'currentUrl', serviceId: id });
+        if (url) { await navigator.clipboard.writeText(url); say(t('addressCopied')); }
+      } catch { say(t('copyFailed')); }
       return null;
     }
     case 'openExternal': return send({ type: 'openServiceExternally', serviceId: id });
-    case 'toggleMute': return send({ type: 'saveConfig', config: updateEntity(view.config, 'service', id, { muted: !service.muted }) });
-    case 'toggleNotify': return send({ type: 'saveConfig', config: updateEntity(view.config, 'service', id, { notificationsEnabled: !service.notificationsEnabled }) });
+    case 'toggleMute': return saveFromView(updateEntity(view.config, 'service', id, { muted: !service.muted }));
+    case 'toggleNotify': return saveFromView(updateEntity(view.config, 'service', id, { notificationsEnabled: !service.notificationsEnabled }));
     default: return null;
   }
 }
@@ -81,7 +116,7 @@ root.addEventListener('click', async (e) => {
     case 'settings': return browser.runtime.openOptionsPage();
     case 'hide': {
       const hidden = await send({ type: 'hide' });
-      if (!hidden) target.title = t('hideRefused');
+      if (!hidden) { target.title = t('hideRefused'); say(t('hideRefused')); }
       return null;
     }
     default:
@@ -126,7 +161,7 @@ root.addEventListener('drop', async (e) => {
   e.preventDefault();
   const next = applyDrop(view.config, drag, info);
   drag = null;
-  if (next) await send({ type: 'saveConfig', config: next });
+  if (next) await saveFromView(next);
 });
 root.addEventListener('dragend', () => { drag = null; clearMarks(); });
 

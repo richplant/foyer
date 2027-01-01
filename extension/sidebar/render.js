@@ -38,9 +38,9 @@ function badge(t, total) {
   return el('span', { className: classes.join(' '), title: total.stale ? t('staleHint', [STALE_MINUTES]) : null, 'aria-hidden': 'true' }, text);
 }
 
-/** The service's name and unread state, for screen readers (the badge itself is visual only). */
-function serviceLabel(t, service, total) {
-  const parts = [service.name];
+/** A name and its unread state, for screen readers (badges themselves are visual only). */
+function unreadLabel(t, name, total) {
+  const parts = [name];
   if (total?.stale) parts.push(t('a11yStale', [STALE_MINUTES]));
   else if (typeof total?.count === 'number' && total.count > 0) parts.push(t('a11yUnread', [String(total.count)]));
   else if (total?.dot) parts.push(t('a11yNew'));
@@ -55,7 +55,7 @@ function serviceButton(t, service, total, active, icons) {
     ? el('img', { src, alt: '', draggable: 'false' })
     : el('span', { className: 'tile', style: { backgroundColor: tileColour(rule.type) } }, (rule.name || service.name || '?').slice(0, 1).toUpperCase());
   return el('button', {
-    className: `svc${active ? ' on' : ''}`, type: 'button', title: service.name, 'aria-label': serviceLabel(t, service, total),
+    className: `svc${active ? ' on' : ''}`, type: 'button', title: service.name, 'aria-label': unreadLabel(t, service.name, total),
     'aria-current': active ? 'page' : null, draggable: 'true', dataset: { serviceId: service.id },
   }, face, service.mark ? el('span', { className: 'mark' }, service.mark) : null, badge(t, total));
 }
@@ -63,6 +63,7 @@ function serviceButton(t, service, total, active, icons) {
 function workspaceSwitcher(t, config, local, totals) {
   const chips = [...config.workspaces].sort(byOrder).map((w) => el('button', {
     className: `ws${w.id === local.currentWorkspaceId ? ' on' : ''}`, type: 'button', title: w.name,
+    'aria-label': unreadLabel(t, w.name, totals.workspace[w.id]), 'aria-current': w.id === local.currentWorkspaceId ? 'true' : null,
     dataset: { workspaceId: w.id }, style: { borderColor: w.colour },
   }, el('span', { className: 'name' }, w.name), el('span', { className: 'tag' }, w.tag || w.name), badge(t, totals.workspace[w.id])));
   return el('nav', { className: 'workspaces' }, ...chips);
@@ -90,6 +91,7 @@ export function render(root, config, local, totals, activeServiceId, { icons = {
     const collapsed = Boolean(local.collapsed?.[section.id]);
     const header = el('button', {
       className: 'section-header', type: 'button', 'aria-expanded': collapsed ? 'false' : 'true', title: section.name,
+      'aria-label': unreadLabel(t, section.name, totals.section[section.id]),
       draggable: 'true', dataset: { sectionId: section.id },
     }, el('span', { className: 'name' }, section.name), el('span', { className: 'tag', style: { backgroundColor: section.colour } }, section.tag || section.name.slice(0, 3)), badge(t, totals.section[section.id]));
     const body = collapsed ? null : el('div', { className: 'services' }, ...config.services

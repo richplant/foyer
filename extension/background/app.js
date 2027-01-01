@@ -20,7 +20,7 @@ const STALE_ALARM = 'foyer-stale';
 
 export function createApp(browser, { timers = globalThis, now = () => Date.now(), log = console.warn } = {}) {
   const state = {
-    config: null, icons: {}, items: {}, local: null, mapping: {}, complete: false, rejected: false,
+    config: null, icons: {}, items: {}, local: null, mapping: {}, complete: false, rejected: false, revision: 0,
     unread: {}, lastSignalAt: {}, baselined: new Set(), trayAvailable: null, startedAt: now(),
   };
   let queue = Promise.resolve();
@@ -84,14 +84,21 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     } else {
       state.rejected = false;
       state.config = loaded.config;
+      state.revision += 1;
       state.icons = loaded.icons;
       state.complete = !loaded.partial;
     }
     await reconcileNow();
   }
 
-  function saveConfig(config, icons = state.icons) {
+  /**
+   * `opts.baseRevision` (required from pages): the revision the page's view was
+   * drawn from. A save based on an older view is refused, so a change that
+   * arrived since (another device's new service) is never deleted by it.
+   */
+  function saveConfig(config, icons = state.icons, opts = {}) {
     return enqueue(async () => {
+      if ('baseRevision' in opts && opts.baseRevision !== state.revision) throw new Error('config-changed');
       const { ok, errors } = validateConfig(config);
       if (!ok) throw new Error(`invalid-config: ${errors.join('; ')}`);
       // Writing over a synced config this version can't read would damage it for the device that wrote it.
@@ -101,6 +108,7 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
       const removed = (state.config?.services ?? []).filter((s) => !kept.has(s.id)).map((s) => s.id);
       state.config = config;
       state.icons = icons;
+      state.revision += 1;
       await reconcileNow(removed);
     });
   }
@@ -175,6 +183,7 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
         ready.then(() => enqueue(async () => {
           if (state.rejected) { log('foyer: setGlobal ignored while the synced config is rejected'); return; }
           state.config = { ...state.config, global: { ...state.config.global, ...patch } };
+          state.revision += 1;
           state.items = await writeGlobal(browser, state.items, state.config);
           publish();
         })).catch((e) => log('foyer: setGlobal failed', e));
@@ -230,9 +239,9 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     await ready;
     switch (msg?.type) {
       case 'getState':
-        return { autostart: Boolean((await browser.storage.local.get('autostart')).autostart), activeServiceId: await activeServiceId(), config: state.config, icons: state.icons, local: state.local, totals: totals(), workspacesVisible: workspacesVisible(state.config), trayAvailable: state.trayAvailable };
+        return { autostart: Boolean((await browser.storage.local.get('autostart')).autostart), activeServiceId: await activeServiceId(), config: state.config, icons: state.icons, local: state.local, totals: totals(), workspacesVisible: workspacesVisible(state.config), trayAvailable: state.trayAvailable, revision: state.revision };
       case 'switchTo': return switchTo(msg.serviceId);
-      case 'saveConfig': return saveConfig(msg.config, msg.icons ?? state.icons);
+      case 'saveConfig': return saveConfig(msg.config, msg.icons ?? state.icons, { baseRevision: msg.baseRevision });
       case 'setLocal': return setLocal(msg.patch ?? {});
       case 'hide': return window.hide();
       case 'setAutostart':

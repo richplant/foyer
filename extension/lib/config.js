@@ -21,10 +21,17 @@ export function newId() {
   return crypto.randomUUID();
 }
 
+/**
+ * The first workspace's id is fixed: a fresh device's placeholder config keeps
+ * the same id across reloads, and two fresh devices that both save write the
+ * same `ws:` key instead of two "Main" workspaces.
+ */
+export const DEFAULT_WORKSPACE_ID = 'main';
+
 export function createEmptyConfig() {
   return {
     version: CONFIG_VERSION,
-    workspaces: [{ id: newId(), name: 'Main', tag: 'MAIN', colour: '#4a5568', order: 0, muted: false, notificationsEnabled: true }],
+    workspaces: [{ id: DEFAULT_WORKSPACE_ID, name: 'Main', tag: 'MAIN', colour: '#4a5568', order: 0, muted: false, notificationsEnabled: true }],
     sections: [],
     services: [],
     global: { muted: false, notificationsEnabled: true },

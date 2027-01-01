@@ -7,6 +7,8 @@ separate-locales: false
 
 finish-args:
   - --socket=wayland
+  # X11 sessions: Firefox uses Wayland when it's there, X11 otherwise.
+  - --socket=fallback-x11
   - --share=ipc
   - --share=network
   - --socket=pulseaudio
@@ -18,7 +20,6 @@ finish-args:
   - --talk-name=org.freedesktop.Notifications
   # Firefox's native messaging manifests live in ~/.mozilla.
   - --persist=.mozilla
-  - --env=MOZ_ENABLE_WAYLAND=1
 
 add-extensions:
   org.freedesktop.Platform.ffmpeg-full:

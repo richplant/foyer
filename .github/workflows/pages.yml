@@ -37,6 +37,7 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_TAG: ${{ github.event.workflow_run.head_branch }}
           RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           tag="$RUN_TAG"
           [ -n "$tag" ] || tag=$(gh release view --repo "$REPO" --json tagName --jq .tagName)
@@ -46,13 +47,18 @@ jobs:
           fi
           # The commit to build: after Release, the one it built and checked
           # (a tag name could be moved in the meantime); by hand, the tag's.
-          sha=$(gh api "repos/$REPO/commits/$tag" --jq .sha)
+          sha=$(gh api "repos/$REPO/commits/refs/tags/$tag" --jq .sha)
           if [ -n "$RUN_SHA" ] && [ "$sha" != "$RUN_SHA" ]; then
             echo "::error::$tag now points at $sha, not $RUN_SHA, the commit Release built"
             exit 1
           fi
           if ! printf '%s' "$sha" | grep -Eq '^[0-9a-f]{40}$'; then
             echo "::error::Not a commit: $sha"
+            exit 1
+          fi
+          status=$(gh api "repos/$REPO/compare/$DEFAULT_BRANCH...$sha" --jq .status)
+          if [ "$status" != "behind" ] && [ "$status" != "identical" ]; then
+            echo "::error::$tag ($sha) is not on $DEFAULT_BRANCH"
             exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"

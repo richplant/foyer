@@ -10,8 +10,9 @@ import subprocess
 from pathlib import Path
 from urllib.parse import quote
 
+from . import APP_ID
+
 log = logging.getLogger(__name__)
-APP_ID = "io.github.richplant.Foyer"
 # The extension catches this address, closes its tab and switches service.
 RAISE_URL = "https://foyer.invalid/raise"
 OPENABLE = ("http://", "https://", "mailto:", "tel:")

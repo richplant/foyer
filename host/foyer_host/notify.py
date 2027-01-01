@@ -10,7 +10,7 @@ from typing import Callable
 from dbus_fast import Variant
 
 from . import strings
-from .activate import APP_ID
+from . import APP_ID
 
 log = logging.getLogger(__name__)
 NAME = "org.freedesktop.Notifications"

@@ -10,7 +10,8 @@ import shutil
 import sys
 from pathlib import Path
 
-APP_ID = "io.github.richplant.Foyer"
+from . import APP_ID
+
 HOST_NAME = "io.github.richplant.foyer"
 EXTENSION_ID = "foyer@richplant.github.io"
 FLATPAK_FIREFOX = "/app/extra/firefox/firefox"

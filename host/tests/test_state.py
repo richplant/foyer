@@ -56,3 +56,12 @@ def test_notifications_setting_changes_menu():
     msg["notificationsEnabled"] = False
     assert "menu" in s.apply(msg)
     assert s.notifications_enabled is False
+
+
+def test_stale_wording_matches_the_extension_threshold():
+    import re
+    from pathlib import Path
+    from foyer_host import strings
+    unread = (Path(__file__).resolve().parents[2] / "extension" / "lib" / "unread.js").read_text()
+    ms = int(re.search(r"STALE_AFTER_MS = (\d+)", unread).group(1))
+    assert strings.STALE_MINUTES * 60_000 == ms

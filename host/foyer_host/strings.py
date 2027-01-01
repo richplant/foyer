@@ -12,7 +12,9 @@ QUIT = "Quit Foyer"
 OPEN = "Open"
 NO_UNREAD = "Nothing new"
 MUTED = "Muted"
-STALE = "Some services haven't updated for 10 minutes"
+# Must match STALE_AFTER_MS in extension/lib/unread.js (tests/test_state.py checks it).
+STALE_MINUTES = 10
+STALE = f"Some services haven't updated for {STALE_MINUTES} minutes"
 
 
 def unread(count: int, dot: bool) -> str:

@@ -53,6 +53,13 @@ class Host:
             self.stopping = True
 
     def handle(self, msg: dict):
+        """Never raises: one bad message (a missing xdg-open, an unwritable folder) mustn't take the tray down."""
+        try:
+            self._dispatch(msg)
+        except Exception:
+            log.exception("failed to handle %s", msg.get("type") if isinstance(msg, dict) else msg)
+
+    def _dispatch(self, msg: dict):
         kind = msg.get("type")
         if kind in ("state", "window"):
             events = self.state.apply(msg)
@@ -94,9 +101,15 @@ async def run(stdin, stdout, connect_bus=_connect_session_bus, env=None) -> None
         except Exception as e:
             log.warning("no session bus: %s", e)
 
+    def spawn(coro):
+        """Runs a coroutine in the background and logs its failure instead of losing it."""
+        task = loop.create_task(coro)
+        task.add_done_callback(lambda t: t.cancelled() or t.exception() is None or log.error("background task failed: %r", t.exception()))
+        return task
+
     def autostart(enabled: bool):
         if activate.in_flatpak() and bus is not None:
-            loop.create_task(activate.autostart_portal(bus, enabled))
+            spawn(activate.autostart_portal(bus, enabled))
         else:
             activate.autostart_file(enabled)
 
@@ -123,7 +136,7 @@ async def run(stdin, stdout, connect_bus=_connect_session_bus, env=None) -> None
         host.on_refresh = refresh
         notifier = Notifier(bus, on_open=host.on_notification_open)
         await notifier.start()
-        host.notify_fn = lambda title, body, sid: loop.create_task(notifier.notify(title, body, sid))
+        host.notify_fn = lambda title, body, sid: spawn(notifier.notify(title, body, sid))
 
         def tray_changed(available: bool):
             state.tray_available = available

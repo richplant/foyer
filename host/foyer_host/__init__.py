@@ -2,3 +2,5 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 """Foyer host: tray icon, notifications and launcher for the Foyer extension."""
+
+APP_ID = "io.github.richplant.Foyer"

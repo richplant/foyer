@@ -79,3 +79,29 @@ async def test_main_exits_on_stdin_eof():
     stdout.seek(0)
     first = read_message(stdout)
     assert first == {"type": "trayAvailable", "available": False}
+
+
+def test_a_failing_handler_does_not_take_the_host_down(caplog):
+    f = Fakes(); h = f.host()
+    def broken(url):
+        raise FileNotFoundError("xdg-open")
+    h.open_fn = broken
+    h.handle({"type": "openExternal", "url": "https://example.org/"})
+    h.handle({"type": "autostart", "enabled": True})
+    assert f.autostart == [True], "later messages still work"
+    assert "openExternal" in caplog.text
+
+
+async def test_run_keeps_going_after_a_handler_fails(monkeypatch):
+    from foyer_host import activate
+    calls = []
+    def boom(url, popen=None):
+        calls.append(url)
+        raise PermissionError("nope")
+    monkeypatch.setattr(activate, "open_external", boom)
+    stdin = io.BytesIO()
+    write_message(stdin, {"type": "openExternal", "url": "https://example.org/"})
+    write_message(stdin, {"type": "openExternal", "url": "https://example.net/"})
+    stdin.seek(0)
+    await asyncio.wait_for(run(stdin, io.BytesIO(), connect_bus=None), timeout=5)
+    assert calls == ["https://example.org/", "https://example.net/"]

@@ -27,6 +27,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      sha: ${{ steps.tag.outputs.sha }}
     steps:
       # After Release: the tag it released. By hand: the latest release.
       - name: Find the release to publish
@@ -35,6 +36,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_TAG: ${{ github.event.workflow_run.head_branch }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           tag="$RUN_TAG"
           [ -n "$tag" ] || tag=$(gh release view --repo "$REPO" --json tagName --jq .tagName)
@@ -42,7 +44,19 @@ jobs:
             echo "::error::Not a release tag: $tag"
             exit 1
           fi
+          # The commit to build: after Release, the one it built and checked
+          # (a tag name could be moved in the meantime); by hand, the tag's.
+          sha=$(gh api "repos/$REPO/commits/$tag" --jq .sha)
+          if [ -n "$RUN_SHA" ] && [ "$sha" != "$RUN_SHA" ]; then
+            echo "::error::$tag now points at $sha, not $RUN_SHA, the commit Release built"
+            exit 1
+          fi
+          if ! printf '%s' "$sha" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::Not a commit: $sha"
+            exit 1
+          fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
   flatpak:
     needs: tag
@@ -55,7 +69,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ needs.tag.outputs.tag }}
+          ref: ${{ needs.tag.outputs.sha }}
 
       - name: Import the signing key
         id: key

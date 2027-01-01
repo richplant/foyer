@@ -30,3 +30,8 @@ test('the sidebar and the dock use the same colours in each scheme', () => {
     assert.ok(chrome.includes(dark) && chrome.includes(light), `${name} in userChrome.css`);
   }
 });
+
+test('the page and the sidebar meet at square corners', () => {
+  assert.match(chrome, /\.browserContainer\s*\{\s*border-radius:\s*0\s*!important/);
+  assert.match(chrome, /#sidebar-box\s*\{\s*border-radius:\s*0\s*!important/);
+});

@@ -78,6 +78,13 @@
 #nav-bar-customization-target { max-width: max-content !important; }
 #sidebar-splitter { width: 1px !important; min-width: 1px !important; background: var(--foyer-dock-hover) !important; border: 0 !important; }
 
+/* The page meets the sidebar at a square corner. Firefox's sidebar revamp
+ * rounds the page container's top-left (12 px), which looks odd in a tiled
+ * layout where the sidebar is already flush. A class, not an ID: there is
+ * none on the container. */
+.browserContainer { border-radius: 0 !important; }
+#sidebar-box { border-radius: 0 !important; } /* its top-right corner is rounded the same way (12 px) */
+
 /* Sidebar: no header with a close button, so the services can't be closed
  * away (#sidebar-panel-header in the current sidebar, #sidebar-header in the
  * legacy one), and no minimum width, so it can shrink to a rail (48 px is the

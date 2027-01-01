@@ -56,14 +56,21 @@ jobs:
             echo "::error::tag $TAG points at a commit that is not on main"
             exit 1
           fi
-          app=$(grep -oE '<release version="[^"]+"' packaging/io.github.richplant.Foyer.metainfo.xml | head -n 1 | cut -d'"' -f2)
+          releases=$(grep -oE '<release version="[^"]+"' packaging/io.github.richplant.Foyer.metainfo.xml | cut -d'"' -f2)
+          app=$(printf '%s\n' "$releases" | head -n 1)
+          highest=$(printf '%s\n' "$releases" | sort -V | tail -n 1)
+          if [ "$app" != "$highest" ]; then
+            echo "::error::the first <release> in the metainfo ($app) must be the newest ($highest)"
+            exit 1
+          fi
           if [ "$TAG" != "v$app" ]; then
             echo "::error::tag $TAG does not match the app version $app (the newest release in the metainfo)"
             exit 1
           fi
           pkg=$(node -p "require('./package.json').version")
-          if [ "$pkg" != "$app" ]; then
-            echo "::error::package.json version $pkg does not match the app version $app"
+          host=$(grep -m1 -E '^version = ' host/pyproject.toml | cut -d'"' -f2)
+          if [ "$pkg" != "$app" ] || [ "$host" != "$app" ]; then
+            echo "::error::package.json ($pkg) and host/pyproject.toml ($host) must both be the app version $app"
             exit 1
           fi
           extension=$(node -p "require('./extension/manifest.json').version")

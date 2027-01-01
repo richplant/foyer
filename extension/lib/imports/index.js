@@ -19,6 +19,8 @@ import { fromFoyerExport } from './foyer.js';
 export const IMPORT_SOURCES = [
   {
     id: 'ferdium-account', labelKey: 'importFerdiumAccount',
+    // Sends the email and a hash of the password to the Ferdium server: Firefox asks the user first.
+    dataCollection: ['authenticationInfo'],
     fields: [
       { name: 'server', kind: 'url', labelKey: 'importServer', placeholder: FERDIUM_SERVER },
       { name: 'email', kind: 'text', labelKey: 'importEmail' },

@@ -223,6 +223,12 @@ function importCard() {
       onsubmit: async (e) => {
         e.preventDefault();
         const src = IMPORT_SOURCES.find((s) => s.id === source.value);
+        if (src.dataCollection) {
+          // First, while the click still counts as the user's action: Firefox's consent for what leaves the device.
+          let allowed = true;
+          try { allowed = await browser.permissions.request({ data_collection: src.dataCollection }); } catch { /* Firefox without data-collection consent */ }
+          if (!allowed) { say(t('importNeedsConsent')); return; }
+        }
         const values = {};
         for (const f of src.fields) {
           const input = e.target.querySelector(`[name="${f.name}"]`);

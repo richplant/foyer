@@ -177,3 +177,14 @@ test('every import source names its fields and has a label', () => {
   assert.deepEqual(IMPORT_SOURCES.map((s) => s.id), ['ferdium-account', 'ferdium-file', 'zen', 'bookmarks', 'foyer']);
   for (const s of IMPORT_SOURCES) assert.ok(s.labelKey && s.fields.length && typeof s.run === 'function', s.id);
 });
+
+test('the Ferdium account import declares the data it sends, and the manifest offers that as optional', async () => {
+  const { IMPORT_SOURCES } = await import('../lib/imports/index.js');
+  const { readFileSync } = await import('node:fs');
+  const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
+  const dc = manifest.browser_specific_settings.gecko.data_collection_permissions;
+  assert.deepEqual(IMPORT_SOURCES.find((s) => s.id === 'ferdium-account').dataCollection, ['authenticationInfo']);
+  assert.deepEqual(dc.required, ['none']);
+  assert.ok(dc.optional.includes('authenticationInfo'));
+  for (const s of IMPORT_SOURCES.filter((x) => x.id !== 'ferdium-account')) assert.equal(s.dataCollection, undefined, s.id);
+});

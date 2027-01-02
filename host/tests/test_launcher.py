@@ -76,7 +76,7 @@ def test_a_profile_with_saved_state_keeps_its_sidebar_width(tmp_path):
 
 
 def test_an_empty_or_damaged_xulstore_is_seeded_but_a_valid_one_never_overwritten(tmp_path):
-    for damaged in ("", "{\"chrome://browser/content/browser.xhtml\": {\"side"):
+    for damaged in ("", "{\"chrome://browser/content/browser.xhtml\": {\"side", "[]", "null"):
         (tmp_path / "xulstore.json").write_text(damaged)
         assert launcher.seed_sidebar_width(tmp_path) is True
         assert json.loads((tmp_path / "xulstore.json").read_text())["chrome://browser/content/browser.xhtml"]["sidebar-box"] == {"style": "width: 96px;"}

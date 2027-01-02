@@ -27,8 +27,9 @@ XULSTORE_URL = "chrome://browser/content/browser.xhtml"
 
 
 def _has_saved_state(path: Path) -> bool:
-    """True when xulstore.json holds state Firefox wrote. A missing, empty or unparseable file (an earlier
-    crash or a full disk) counts as none, so it is seeded again."""
+    """True when xulstore.json holds state Firefox wrote, which is always a JSON object. A missing, empty or
+    unparseable file (an earlier crash or a full disk), or valid JSON that is not an object (which Firefox could
+    not use), counts as none, so it is seeded again."""
     try:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -44,7 +45,7 @@ def _has_saved_state(path: Path) -> bool:
 def seed_sidebar_width(profile: Path) -> bool:
     """Gives a new profile its first sidebar width. Firefox keeps the width a user sets in xulstore.json (the
     sidebar box's `style`), so this only writes that file when there is no saved state yet: a saved width, or any
-    other state Firefox has already written there, is never touched. The file is written whole or not at all
+    other state Firefox has already written there (a JSON object), is never touched. The file is written whole or not at all
     (a temporary file in the same folder, then renamed into place). Returns whether it wrote."""
     path = Path(profile) / "xulstore.json"
     if _has_saved_state(path):

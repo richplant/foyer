@@ -40,9 +40,6 @@
   "workspaces": {
     "message": "Workspaces"
   },
-  "emptySidebar": {
-    "message": "No services yet. Open Settings to add some."
-  },
   "settingsTitle": {
     "message": "Foyer settings"
   },
@@ -379,6 +376,13 @@
   "unfoldGroup": {
     "message": "Unfold $NAME$",
     "placeholders": { "name": { "content": "$1" } }
+  },
+  "addServiceTo": {
+    "message": "Add a service to $NAME$",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "addServiceShort": {
+    "message": "Add service"
   },
   "newGroup": {
     "message": "New group"

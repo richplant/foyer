@@ -39,10 +39,22 @@ button.section-header:hover { background: var(--line); }
 .section.collapsed .chev { transform: rotate(-45deg); }
 @media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
 .rename { flex: 1; min-width: 0; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--focus); border-radius: 4px; padding: 1px 4px; }
-.new-group { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; padding: 8px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted-fg); }
-.new-group:hover { background: var(--line); color: var(--fg); }
-.new-group .plus { font-size: 16px; line-height: 1; }
-.new-group .label { white-space: nowrap; }
+/* "+ New group" and an empty group's "+ Add service": dashed "+" tiles the size of a service tile, with the label as
+ * the tooltip, until there is room for the label on one line (measured: 114 px of page for the New group row, 134 px
+ * for the Add service tile inside a group). Never wrapped or cut-off text. */
+.new-group, .add-service { display: flex; align-items: center; justify-content: center; gap: 6px; flex: none; width: var(--tile); height: var(--tile); border: 1px dashed var(--line); border-radius: 9px; color: var(--muted-fg); }
+.new-group { align-self: flex-start; margin-left: 10px; }
+.new-group:hover, .add-service:hover { background: var(--line); color: var(--fg); }
+.new-group .plus, .add-service .plus { font-size: 18px; line-height: 1; }
+.new-group .label, .add-service .label { display: none; white-space: nowrap; }
+@container sidebar (min-width: 114px) {
+  .new-group { align-self: stretch; margin-left: 0; width: auto; height: auto; padding: 8px; border-radius: 8px; }
+  .new-group .label { display: inline; }
+}
+@container sidebar (min-width: 134px) {
+  .add-service { width: auto; padding: 0 12px; }
+  .add-service .label { display: inline; }
+}
 .section-header .tag { display: none; font-size: 9px; font-weight: 700; text-transform: uppercase; padding: 1px 4px; border-radius: 3px; color: #fff; }
 .section-header .badge { position: static; margin-left: auto; margin-block: -2px; flex: none; } /* centred on the first line */
 .section.collapsed .section-header { opacity: .8; }
@@ -69,7 +81,6 @@ button.section-header:hover { background: var(--line); }
 .menu button { text-align: start; padding: 6px 10px; border-radius: 5px; }
 .menu button:hover { background: var(--line); }
 .menu [data-action="settings"] { display: none; } /* the row has its own ⚙ button, except on the rail */
-.notice { margin: 8px; color: var(--muted-fg); }
 
 .drop-before { box-shadow: -3px 0 0 var(--focus); }
 .drop-after { box-shadow: 3px 0 0 var(--focus); }
@@ -107,8 +118,7 @@ button.section-header:hover { background: var(--line); }
   .section { border-left: 0; padding-left: 0; display: flex; flex-direction: column; align-items: center; }
   .section-header { justify-content: center; gap: 2px; padding: 2px; margin-bottom: 6px; }
   .chev { width: 4px; height: 4px; margin: 0 1px; border-width: 1.5px; }
-  .new-group { padding: 0; width: 34px; height: 34px; border-radius: 9px; }
-  .new-group .label { display: none; }
+  .new-group { align-self: center; margin-left: 0; }
   .section-header .name { display: none; }
   .section-header .tag { display: inline; }
   .section.collapsed .section-header .badge { position: absolute; top: -4px; right: 0; margin: 0; min-width: 16px; height: 16px; font-size: 10px; }

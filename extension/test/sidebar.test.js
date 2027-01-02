@@ -249,3 +249,20 @@ test('a group header shows its unread badge only while folded, and the label alw
   assert.ok(folded.querySelector('.badge'));
   assert.equal(folded.getAttribute('aria-label'), open.getAttribute('aria-label'));
 });
+
+test('an empty group shows a dashed add-service tile with the group in its tooltip, and no "no services" text', () => {
+  const { c, ids, unread } = fixture();
+  const empty = addSection(c, { workspaceId: ids.ws, name: 'Empty', tag: 'EMP', colour: '#805ad5' });
+  const t = (k, subs = []) => `«${k}${subs.join(',')}»`;
+  const root = draw(empty.config, unread, {}, null, { t });
+  const tile = root.querySelector(`.section[data-section-id="${empty.id}"] .services .add-service`);
+  assert.ok(tile);
+  assert.equal(tile.title, '«addServiceToEmpty»');
+  assert.equal(tile.getAttribute('aria-label'), '«addServiceToEmpty»');
+  assert.equal(tile.dataset.sectionId, empty.id);
+  assert.equal(tile.querySelector('.label').textContent, '«addServiceShort»', 'the short label is there for wide sidebars; CSS shows it when it fits');
+  assert.equal(root.querySelectorAll('.add-service').length, 1, 'only the empty group has one');
+  assert.equal(root.querySelector('.notice'), null);
+  const folded = draw(empty.config, unread, { collapsed: { [empty.id]: true } });
+  assert.equal(folded.querySelector('.add-service'), null, 'a folded group shows nothing');
+});

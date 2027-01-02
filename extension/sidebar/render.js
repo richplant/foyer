@@ -19,7 +19,7 @@ const ENGLISH = {
   pageTools: 'Page tools', settings: 'Settings', reload: 'Reload', back: 'Back',
   copyAddress: 'Copy address', openExternal: 'Open in default browser', toggleMute: 'Mute or unmute this service',
   toggleNotify: 'Turn notifications on or off', staleHint: 'Not updated for $1 minutes', workspaces: 'Workspaces',
-  foldGroup: 'Fold $1', unfoldGroup: 'Unfold $1', newGroup: 'New group', renameGroup: 'Group name',
+  foldGroup: 'Fold $1', unfoldGroup: 'Unfold $1', newGroup: 'New group', renameGroup: 'Group name', addServiceTo: 'Add a service to $1', addServiceShort: 'Add service',
   a11yUnread: '$1 unread', a11yNew: 'new messages', a11yMuted: 'muted', a11yStale: 'not updated for $1 minutes',
 };
 const english = (key, subs = []) => (ENGLISH[key] ?? key).replace(/\$(\d)/g, (_, n) => subs[n - 1] ?? '');
@@ -112,9 +112,13 @@ export function render(root, config, local, totals, activeServiceId, { icons = {
       }, chev, el('span', { className: 'name' }, section.name), tag,
         // Open groups show their services' own badges; the group's total (still in the aria-label) is shown only while folded.
         collapsed ? badge(t, totals.section[section.id]) : null);
-    const body = collapsed ? null : el('div', { className: 'services' }, ...config.services
-      .filter((s) => s.sectionId === section.id).sort(byOrder)
-      .map((s) => serviceButton(t, s, totals.service[s.id], s.id === activeServiceId, icons, siteIcons)));
+    const mine = config.services.filter((s) => s.sectionId === section.id).sort(byOrder);
+    // An empty group gets a dashed "+" tile, the size of a service tile, that opens the add-service form for it.
+    const addTile = el('button', { type: 'button', className: 'add-service', title: t('addServiceTo', [section.name]), 'aria-label': t('addServiceTo', [section.name]), dataset: { action: 'addService', sectionId: section.id } },
+      el('span', { className: 'plus', 'aria-hidden': 'true' }, '+'), el('span', { className: 'label' }, t('addServiceShort')));
+    const body = collapsed ? null : el('div', { className: 'services' }, ...(mine.length
+      ? mine.map((s) => serviceButton(t, s, totals.service[s.id], s.id === activeServiceId, icons, siteIcons))
+      : [addTile]));
     return el('section', { className: `section${collapsed ? ' collapsed' : ''}`, dataset: { sectionId: section.id }, style: { borderColor: section.colour } }, header, body);
   });
 

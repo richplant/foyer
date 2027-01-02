@@ -288,3 +288,19 @@ test('"New group" opens Settings with a new group for the current workspace', as
   page.doc.querySelector('.new-group').click(); await page.settle();
   assert.deepEqual(page.sent.at(-1), { type: 'openSettings', target: { kind: 'newSection', workspaceId: s.config.workspaces[0].id } });
 });
+
+test('an empty group\'s add-service tile opens Settings at that group\'s add-service form', async () => {
+  const s = state();
+  s.config = { ...s.config, services: [] };
+  const page = await open((m) => (m.type === 'getState' ? s : null));
+  page.doc.querySelector('.add-service').click(); await page.settle();
+  assert.deepEqual(page.sent.at(-1), { type: 'openSettings', target: { kind: 'addService', sectionId: s.sectionId } });
+  assert.equal(page.doc.querySelector('.notice'), null);
+});
+
+test('the layout gives the dashed tiles a label only where it fits on one line', () => {
+  const css = readFileSync(new URL('../sidebar/sidebar.css', import.meta.url), 'utf8');
+  assert.match(css, /@container sidebar \(min-width: 114px\) \{\s*\.new-group \{[^}]*width: auto/);
+  assert.match(css, /@container sidebar \(min-width: 134px\) \{\s*\.add-service \{ width: auto/);
+  assert.match(css, /\.new-group \.label, \.add-service \.label \{ display: none; white-space: nowrap; \}/);
+});

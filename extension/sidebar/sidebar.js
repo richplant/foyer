@@ -98,12 +98,6 @@ async function refresh() {
   const focused = focusKey(document.activeElement);
   const menuOpen = root.querySelector('.menu') && !root.querySelector('.menu').hidden;
   drawView();
-  if (view.config.services.length === 0) {
-    const p = document.createElement('p');
-    p.className = 'notice';
-    p.textContent = t('emptySidebar');
-    root.querySelector('.sections').append(p);
-  }
   if (!groupMenu.hidden && !view.config.sections.some((x) => x.id === groupMenu.dataset.sectionId)) closeGroupMenu();
   if (menuOpen) { root.querySelector('.menu').hidden = false; toolsButton()?.setAttribute('aria-expanded', 'true'); }
   findByKey(root, focused)?.focus();
@@ -273,6 +267,7 @@ root.addEventListener('click', async (e) => {
     }
     return toggleFold(id);
   }
+  if (target.matches('.add-service')) return openSettings({ kind: 'addService', sectionId: target.dataset.sectionId });
   if (target.matches('.new-group')) return openSettings({ kind: 'newSection', workspaceId: currentWorkspaceId(view.config, view.local) });
   switch (target.dataset.action) {
     case 'tools': if (root.querySelector('.menu').hidden) openMenu(); else closeMenu(); return null;

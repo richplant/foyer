@@ -18,6 +18,8 @@ import { pathToFileURL } from 'node:url';
 
 const API_ORIGIN = 'https://addons.mozilla.org';
 const MISSING = 3;
+/** Each request's limit: a connection Mozilla accepts but never answers counts as a failed try. */
+const REQUEST_TIMEOUT_MS = 60_000;
 
 /** An AMO API token: HS256, the API key as issuer, valid for one minute (AMO allows up to five). */
 export function makeJwt(key, secret, nowSeconds, jti = randomUUID()) {
@@ -35,14 +37,22 @@ export async function findVersion({ fetch, auth, guid, version }) {
     if (new URL(url).origin !== API_ORIGIN) throw new Error(`unexpected page address from Mozilla: ${url}`);
     let response;
     try {
-      response = await fetch(url, { headers: { Authorization: auth(), Accept: 'application/json' } });
+      response = await fetch(url, { headers: { Authorization: auth(), Accept: 'application/json' }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
     } catch (e) {
       throw new Transient(`asking Mozilla failed: ${e.message}`);
     }
     if (response.status === 404) return { status: 'missing' };
     if (response.status >= 500) throw new Transient(`Mozilla answered ${response.status}`);
-    if (!response.ok) throw new Error(`Mozilla answered ${response.status}: ${JSON.stringify(await response.json())}`);
-    const page = await response.json();
+    if (!response.ok) {
+      const detail = await response.json().then(JSON.stringify, () => '(no details)');
+      throw new Error(`Mozilla answered ${response.status}: ${detail}`);
+    }
+    let page;
+    try {
+      page = await response.json();
+    } catch (e) {
+      throw new Transient(`reading Mozilla's answer failed: ${e.message}`);
+    }
     const found = page.results.find((v) => v.version === version);
     if (found) return { status: found.file?.status === 'public' ? 'signed' : String(found.file?.status), url: found.file?.url ?? null };
     url = page.next;
@@ -56,14 +66,16 @@ const TRIES_BEFORE_ANY_ANSWER = 4;
 async function download({ fetch, auth, url }) {
   const headers = new URL(url).origin === API_ORIGIN ? { Authorization: auth() } : {};
   let response;
+  let bytes;
   try {
-    response = await fetch(url, { headers });
+    response = await fetch(url, { headers, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    if (response.ok) bytes = new Uint8Array(await response.arrayBuffer()); // a drop mid-file is a failed try too
   } catch (e) {
     throw new Transient(`downloading the signed file failed: ${e.message}`);
   }
   if (response.status >= 500) throw new Transient(`downloading the signed file failed: ${response.status}`);
   if (!response.ok) throw new Error(`downloading the signed file failed: ${response.status}`);
-  return new Uint8Array(await response.arrayBuffer());
+  return bytes;
 }
 
 /** Writes the signed file when Mozilla has the version, waiting for its review if needed. Returns 'downloaded' or 'missing'. */

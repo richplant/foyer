@@ -166,3 +166,44 @@ test('the command exits 2 without the API keys or with a bad wait', () => {
   assert.equal(cli({ status: 200, body: {} }, { env: {} }).code, 2);
   assert.equal(cli({ status: 200, body: {} }, { args: [GUID, '0.3.0', '/tmp/x.xpi', '--wait-ms', 'soon'] }).code, 2);
 });
+
+test('a download that drops while the file is being read is tried again', async () => {
+  let downloads = 0;
+  const fetch = async (url) => {
+    if (String(url).includes('/downloads/')) {
+      downloads += 1;
+      return { ok: true, status: 200, arrayBuffer: async () => { if (downloads === 1) throw new TypeError('terminated'); return new Uint8Array([7]).buffer; } };
+    }
+    return json(200, { results: [version('0.3.0', 'public')], next: null });
+  };
+  const written = [];
+  assert.equal(await fetchSigned({ fetch, auth: () => 'JWT t', guid: GUID, version: '0.3.0', waitMs: 60_000, sleep: noSleep, now: (() => { let t = 0; return () => (t += 1); })(), write: (b) => written.push(b) }), 'downloaded');
+  assert.equal(downloads, 2);
+  assert.deepEqual([...written[0]], [7]);
+});
+
+test('every request to Mozilla has a time limit, so a hung connection counts as a failed try', async () => {
+  const signals = [];
+  const fetch = async (url, opts = {}) => {
+    signals.push(opts.signal);
+    if (String(url).includes('/downloads/')) return { ok: true, status: 200, arrayBuffer: async () => new Uint8Array([1]).buffer };
+    if (signals.length === 1) throw new DOMException('The operation timed out.', 'TimeoutError');
+    return json(200, { results: [version('0.3.0', 'public')], next: null });
+  };
+  assert.equal(await fetchSigned({ fetch, auth: () => 'JWT t', guid: GUID, version: '0.3.0', waitMs: 60_000, sleep: noSleep, now: (() => { let t = 0; return () => (t += 1); })(), write: () => {} }), 'downloaded');
+  assert.ok(signals.length === 3 && signals.every((s) => s instanceof AbortSignal), 'lookups and the download each carry a timeout signal');
+});
+
+test('a version list that drops while it is being read is tried again', async () => {
+  const { fetch } = amo([
+    { ok: true, status: 200, json: async () => { throw new TypeError('terminated'); } },
+    json(200, { results: [version('0.3.0', 'public')], next: null }),
+  ]);
+  assert.equal(await fetchSigned({ fetch, auth: () => 'JWT t', guid: GUID, version: '0.3.0', waitMs: 60_000, sleep: noSleep, now: (() => { let t = 0; return () => (t += 1); })(), write: () => {} }), 'downloaded');
+});
+
+test('a refused request fails at once, even without details', async () => {
+  const { fetch, calls } = amo([{ ok: false, status: 401, json: async () => { throw new SyntaxError('not JSON'); } }]);
+  await assert.rejects(fetchSigned({ fetch, auth: () => 'JWT t', guid: GUID, version: '0.3.0', waitMs: 60_000, sleep: noSleep, write: () => {} }), /answered 401: \(no details\)/);
+  assert.equal(calls.length, 1);
+});

@@ -274,6 +274,22 @@ test('a group header has a context menu: rename, fold, add a service, group sett
   page.doc.dispatchEvent(new page.doc.defaultView.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 });
 
+test('a right-click in the rename field leaves the native text menu alone and keeps the edit open', async () => {
+  const s = state();
+  const page = await open((m) => (m.type === 'getState' ? s : null));
+  header(page.doc, s.sectionId).dispatchEvent(new page.doc.defaultView.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  page.doc.getElementById('group-menu').querySelector('[data-group-action="rename"]').click(); await page.settle();
+  const input = page.doc.querySelector('input.rename');
+  const event = new page.doc.defaultView.MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+  input.dispatchEvent(event);
+  await page.settle();
+  assert.equal(event.defaultPrevented, false, 'the browser\'s own menu for the text field still opens');
+  assert.equal(page.doc.getElementById('group-menu').hidden, true);
+  assert.equal(page.doc.querySelector('input.rename'), input, 'still editing, the field was not replaced');
+  assert.equal(page.doc.activeElement, input);
+  assert.equal(page.sent.filter((m) => m.type === 'saveConfig').length, 0, 'nothing was committed');
+});
+
 test('Escape closes the group menu and returns to the header', async () => {
   const s = state();
   const page = await open((m) => (m.type === 'getState' ? s : null));

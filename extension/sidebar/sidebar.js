@@ -174,6 +174,7 @@ groupMenu.addEventListener('click', async (e) => {
 });
 
 root.addEventListener('contextmenu', (e) => {
+  if (e.target.matches?.('.rename')) return; // the text field keeps the browser's own menu, and the edit stays open
   const header = e.target.closest('.section-header');
   if (!header || !view) return;
   e.preventDefault();

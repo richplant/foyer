@@ -8,7 +8,8 @@ name: Release
 # - if that version was signed but the files have changed since, the release
 #   fails: bump the extension version;
 # - otherwise the extension is signed as an unlisted Mozilla add-on, which
-#   waits for the owner's approval.
+#   waits for the owner's approval. If Mozilla already has that version (an
+#   earlier attempt got it there and then failed), it is fetched, not uploaded.
 # foyer.xpi is attached to every release (policies.json installs the latest
 # one), and pages.yml then publishes updates.json and the Flatpak repository.
 
@@ -141,16 +142,36 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
 
+      # Mozilla refuses a version number it already has, so a version it took in on an
+      # earlier attempt (one that failed while waiting for approval, say) is fetched, not
+      # uploaded again. Either way the file must hold exactly these extension files.
       - name: Sign with Mozilla (unlisted)
         env:
           WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
           WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          EXTENSION: ${{ needs.check.outputs.extension }}
+          GUID: foyer@richplant.github.io
         run: |
-          npx web-ext sign --channel=unlisted --source-dir extension --ignore-files "test/**" \
-            --artifacts-dir web-ext-artifacts --approval-timeout 900000
           mkdir -p out
-          xpi=$(ls web-ext-artifacts/*.xpi | head -n 1)
-          mv "$xpi" out/foyer.xpi
+          fetch_signed() { node scripts/amo-signed.mjs "$GUID" "$EXTENSION" out/foyer.xpi --wait-ms 900000; }
+          status=0; fetch_signed || status=$?
+          if [ "$status" -eq 3 ]; then
+            if npx web-ext sign --channel=unlisted --source-dir extension --ignore-files "test/**" \
+                --artifacts-dir web-ext-artifacts --approval-timeout 900000; then
+              xpi=$(ls web-ext-artifacts/*.xpi | head -n 1)
+              mv "$xpi" out/foyer.xpi
+            else
+              echo "::warning::web-ext sign failed; fetching the version from Mozilla in case the upload got through"
+              fetch_signed
+            fi
+          elif [ "$status" -ne 0 ]; then
+            exit "$status"
+          fi
+          unzip -q out/foyer.xpi -d signed
+          if ! node scripts/xpi-matches.mjs signed extension; then
+            echo "::error::Mozilla's extension $EXTENSION holds different files from this commit: bump the extension version in extension/manifest.json"
+            exit 1
+          fi
 
       # Mozilla signs a version only once: a re-run finds this file instead of signing again.
       - name: Keep the signed file for a re-run

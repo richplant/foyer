@@ -73,3 +73,27 @@ def test_a_profile_with_saved_state_keeps_its_sidebar_width(tmp_path):
     (profile / "xulstore.json").write_text(other)
     launcher.prepare_profile(tmp_path / "data", share, home=tmp_path / "home", host_path="/bin/foyer-host")
     assert (profile / "xulstore.json").read_text() == other
+
+
+def test_an_empty_or_damaged_xulstore_is_seeded_but_a_valid_one_never_overwritten(tmp_path):
+    for damaged in ("", "{\"chrome://browser/content/browser.xhtml\": {\"side"):
+        (tmp_path / "xulstore.json").write_text(damaged)
+        assert launcher.seed_sidebar_width(tmp_path) is True
+        assert json.loads((tmp_path / "xulstore.json").read_text())["chrome://browser/content/browser.xhtml"]["sidebar-box"] == {"style": "width: 96px;"}
+    (tmp_path / "xulstore.json").write_text("{}")
+    assert launcher.seed_sidebar_width(tmp_path) is False
+    assert (tmp_path / "xulstore.json").read_text() == "{}"
+
+
+def test_a_failed_seed_leaves_no_partial_file_and_is_retried(tmp_path, monkeypatch):
+    def boom(src, dst):
+        raise OSError("disk full")
+    monkeypatch.setattr(launcher.os, "replace", boom)
+    try:
+        launcher.seed_sidebar_width(tmp_path)
+    except OSError:
+        pass
+    assert list(tmp_path.iterdir()) == [], "neither a truncated xulstore.json nor a temporary file is left"
+    monkeypatch.undo()
+    assert launcher.seed_sidebar_width(tmp_path) is True
+    assert json.loads((tmp_path / "xulstore.json").read_text())

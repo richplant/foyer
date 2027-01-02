@@ -26,14 +26,36 @@ FIRST_SIDEBAR_WIDTH = 96
 XULSTORE_URL = "chrome://browser/content/browser.xhtml"
 
 
+def _has_saved_state(path: Path) -> bool:
+    """True when xulstore.json holds state Firefox wrote. A missing, empty or unparseable file (an earlier
+    crash or a full disk) counts as none, so it is seeded again."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return False
+    except (OSError, UnicodeDecodeError):
+        return True  # unreadable is not the same as empty: leave it alone
+    try:
+        return isinstance(json.loads(text), dict)
+    except ValueError:
+        return False
+
+
 def seed_sidebar_width(profile: Path) -> bool:
     """Gives a new profile its first sidebar width. Firefox keeps the width a user sets in xulstore.json (the
-    sidebar box's `style`), so this only writes that file when it doesn't exist yet: a saved width, or any
-    other state Firefox has already written there, is never touched. Returns whether it wrote."""
+    sidebar box's `style`), so this only writes that file when there is no saved state yet: a saved width, or any
+    other state Firefox has already written there, is never touched. The file is written whole or not at all
+    (a temporary file in the same folder, then renamed into place). Returns whether it wrote."""
     path = Path(profile) / "xulstore.json"
-    if path.exists():
+    if _has_saved_state(path):
         return False
-    path.write_text(json.dumps({XULSTORE_URL: {"sidebar-box": {"style": f"width: {FIRST_SIDEBAR_WIDTH}px;"}}}), encoding="utf-8")
+    temporary = path.with_name(path.name + ".tmp")
+    try:
+        temporary.write_text(json.dumps({XULSTORE_URL: {"sidebar-box": {"style": f"width: {FIRST_SIDEBAR_WIDTH}px;"}}}), encoding="utf-8")
+        os.replace(temporary, path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
     return True
 
 

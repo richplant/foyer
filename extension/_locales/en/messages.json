@@ -393,6 +393,9 @@
   "renameGroup": {
     "message": "Rename"
   },
+  "groupNameField": {
+    "message": "Group name"
+  },
   "addServiceToGroup": {
     "message": "Add a service to this group"
   },

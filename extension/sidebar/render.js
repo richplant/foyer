@@ -19,7 +19,7 @@ const ENGLISH = {
   pageTools: 'Page tools', settings: 'Settings', reload: 'Reload', back: 'Back',
   copyAddress: 'Copy address', openExternal: 'Open in default browser', toggleMute: 'Mute or unmute this service',
   toggleNotify: 'Turn notifications on or off', staleHint: 'Not updated for $1 minutes', workspaces: 'Workspaces',
-  foldGroup: 'Fold $1', unfoldGroup: 'Unfold $1', newGroup: 'New group', renameGroup: 'Group name', addServiceTo: 'Add a service to $1', addServiceShort: 'Add service',
+  foldGroup: 'Fold $1', unfoldGroup: 'Unfold $1', newGroup: 'New group', renameGroup: 'Rename', groupNameField: 'Group name', addServiceTo: 'Add a service to $1', addServiceShort: 'Add service',
   a11yUnread: '$1 unread', a11yNew: 'new messages', a11yMuted: 'muted', a11yStale: 'not updated for $1 minutes',
 };
 const english = (key, subs = []) => (ENGLISH[key] ?? key).replace(/\$(\d)/g, (_, n) => subs[n - 1] ?? '');
@@ -104,7 +104,7 @@ export function render(root, config, local, totals, activeServiceId, { icons = {
     const header = renaming?.id === section.id
       // A text field can't live inside a button: while renaming, the header is a plain row.
       ? el('div', { className: 'section-header renaming', dataset: { sectionId: section.id } }, chev,
-        el('input', { type: 'text', className: 'rename', value: renaming.value, 'aria-label': t('renameGroup'), maxlength: '60', dataset: { rename: section.id } }), tag)
+        el('input', { type: 'text', className: 'rename', value: renaming.value, 'aria-label': t('groupNameField'), maxlength: '60', dataset: { rename: section.id } }), tag)
       : el('button', {
         className: 'section-header', type: 'button', 'aria-expanded': collapsed ? 'false' : 'true', title: t(collapsed ? 'unfoldGroup' : 'foldGroup', [section.name]),
         'aria-label': unreadLabel(t, section.name, totals.section[section.id]),

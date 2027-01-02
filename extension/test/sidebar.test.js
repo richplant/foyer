@@ -3,6 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { createEmptyConfig, createLocalState, addWorkspace, addSection, addService, updateEntity } from '../lib/config.js';
 import { computeTotals } from '../lib/totals.js';
@@ -228,6 +229,17 @@ test('a "New group" button follows the last group', () => {
   assert.equal(last.title, '«newGroup»');
   assert.ok(last.classList.contains('new-group'));
   assert.ok(draw(createEmptyConfig(), {}).querySelector('.new-group'), 'also with no groups yet');
+});
+
+test('the rename field is labelled "Group name", not with the menu item\'s "Rename"', () => {
+  const messages = JSON.parse(readFileSync(new URL('../_locales/en/messages.json', import.meta.url), 'utf8'));
+  const t = (key) => messages[key]?.message ?? '';
+  const { c, ids, unread } = fixture();
+  const renaming = { id: ids.acme, value: 'Acme' };
+  const label = (opts) => draw(c, unread, {}, null, { renaming, ...opts }).querySelector('input.rename').getAttribute('aria-label');
+  assert.equal(label({ t }), 'Group name');
+  assert.equal(label({}), 'Group name', 'the built-in English agrees');
+  assert.equal(messages.renameGroup.message, 'Rename');
 });
 
 test('a group being renamed shows a text field in place of the header button', () => {

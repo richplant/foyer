@@ -145,8 +145,13 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
       state.icons = icons;
       state.revision += 1;
       await reconcileNow(removed);
-      await pruneLocal();
-      await applySchemes();
+      // The save is committed: a failing clean-up must not make it look failed.
+      try {
+        await pruneLocal();
+        await applySchemes();
+      } catch (e) {
+        log('foyer: the clean-up after a save failed', e);
+      }
     });
   }
 

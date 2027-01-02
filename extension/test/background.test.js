@@ -790,6 +790,20 @@ test('colour scheme: a service that is removed loses its own choice', async () =
   assert.deepEqual((await b.storage.local.get('local')).local.serviceScheme, { [ids.B]: 'light' });
 });
 
+test('saveConfig: a failure after the config is committed does not make the save look failed', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const logged = [];
+  const app = await boot(b, config, { log: (...a) => logged.push(a) });
+  await app.setLocal({ serviceScheme: { [ids.A]: 'dark' } });
+  const set = b.storage.local.set;
+  b.storage.local.set = async (o) => { if ('local' in o) throw new Error('disk full'); return set(o); };
+  const next = removeEntity(config, 'service', ids.A);
+  await app.saveConfig(next, {});
+  assert.ok(!app.state.config.services.some((s) => s.id === ids.A), 'the save took effect');
+  assert.ok(logged.some((a) => String(a[0]).includes('foyer')), 'and the failed clean-up was logged');
+});
+
 test('dock: the sidebar is told of a dock only when the host says so', async () => {
   const b = createFakeBrowser();
   const { config } = fixture();

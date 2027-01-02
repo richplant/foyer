@@ -821,6 +821,18 @@ test('colour scheme: an override already in place at start-up is not mistaken fo
   assert.equal((await ask(b, { type: 'getState' })).systemScheme, null);
 });
 
+test('colour scheme: a page colour query that throws at start-up only loses the fallback, not the start', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const logged = [];
+  const app = await boot(b, config, { matchMedia: () => { throw new Error('no media queries here'); }, log: (...a) => logged.push(a) });
+  assert.equal((await ask(b, { type: 'getState' })).systemScheme, null, 'no scheme is guessed');
+  await app.switchTo(ids.A);
+  await app.idle();
+  assert.equal(overrides(b).at(-1), 'system', 'start-up went on and the shown service is still handled');
+  assert.ok(logged.some(([m]) => /colour scheme/.test(m)), 'the failure is logged');
+});
+
 test('colour scheme: a change in Settings is applied at once to the shown service', async () => {
   const b = createFakeBrowser();
   const { config, ids } = fixture();

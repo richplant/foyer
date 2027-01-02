@@ -51,7 +51,12 @@ export function createScheme(browser, { log = console.warn, matchMedia = null } 
         return null;
       }
     } else if (content !== 'system') return null;
-    return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    try {
+      return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    } catch (e) {
+      log('foyer: reading the desktop colour scheme failed', e);
+      return null;
+    }
   }
 
   return { apply, detect };

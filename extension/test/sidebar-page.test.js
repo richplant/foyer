@@ -304,3 +304,11 @@ test('the layout gives the dashed tiles a label only where it fits on one line',
   assert.match(css, /@container sidebar \(min-width: 134px\) \{\s*\.add-service \{ width: auto/);
   assert.match(css, /\.new-group \.label, \.add-service \.label \{ display: none; white-space: nowrap; \}/);
 });
+
+test('a folded group\'s unread badge never sits on top of its tag chip', () => {
+  const css = readFileSync(new URL('../sidebar/sidebar.css', import.meta.url), 'utf8');
+  const rules = [...css.matchAll(/\.section\.collapsed \.section-header \.badge \{([^}]*)\}/g)].map((m) => m[1]);
+  assert.equal(rules.length, 2, 'one rule for the narrow range and one for the rail');
+  for (const r of rules) assert.doesNotMatch(r, /position:\s*absolute/);
+  assert.equal(css.match(/\.section\.collapsed \.section-header \{ flex-wrap: wrap;/g)?.length, 2);
+});

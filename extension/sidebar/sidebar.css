@@ -89,13 +89,15 @@ button.section-header:hover { background: var(--line); }
  * name column is the sidebar's width minus 50 px in an open group, and minus 74 px in a folded one (which
  * also shows its unread badge). "Globex Corporation" needs about 70 px for two lines and "Initech Consulting
  * Ltd" about 80. So below 130 px an open group, and below 150 px a folded one, show the short tag chip the
- * rail uses rather than a cut-off name. Below 130 px a folded group's badge sits on the chip's corner; from 130 px it has room beside it. */
+ * rail uses rather than a cut-off name. Below 130 px a folded group's badge follows the chip, wrapping under it when there is no room, so it never
+ * covers the chip's letters; from 130 px it has room beside it. */
 @container sidebar (min-width: 72px) and (max-width: 129.98px) {
   .section-header { align-items: center; }
   .chev { margin-top: 0; }
   .section-header .name { display: none; }
   .section-header .tag { display: inline-block; }
-  .section.collapsed .section-header .badge { position: absolute; top: -4px; right: 0; margin: 0; min-width: 16px; height: 16px; font-size: 10px; }
+  .section.collapsed .section-header { flex-wrap: wrap; row-gap: 3px; }
+  .section.collapsed .section-header .badge { margin: 0; min-width: 16px; height: 16px; font-size: 10px; }
 }
 @container sidebar (min-width: 130px) and (max-width: 149.98px) {
   .section.collapsed .section-header { align-items: center; }
@@ -121,7 +123,8 @@ button.section-header:hover { background: var(--line); }
   .new-group { align-self: center; margin-left: 0; }
   .section-header .name { display: none; }
   .section-header .tag { display: inline; }
-  .section.collapsed .section-header .badge { position: absolute; top: -4px; right: 0; margin: 0; min-width: 16px; height: 16px; font-size: 10px; }
+  .section.collapsed .section-header { flex-wrap: wrap; row-gap: 3px; }
+  .section.collapsed .section-header .badge { margin: 0; min-width: 16px; height: 16px; font-size: 10px; }
   .services { flex-direction: column; align-items: center; }
   .workspaces { flex-direction: column; align-items: center; padding: 6px 0; }
   .ws .name { display: none; }

@@ -322,3 +322,8 @@ test('the sidebar stylesheet\'s braces balance, so no rule is silently dropped',
   }
   assert.equal(depth, 0);
 });
+
+test('the New group tile never grows wider than the space it has', () => {
+  const css = readFileSync(new URL('../sidebar/sidebar.css', import.meta.url), 'utf8');
+  assert.match(css, /\.new-group \{ align-self: flex-start; margin-left: 10px; max-width: calc\(100% - 10px\); \}/);
+});

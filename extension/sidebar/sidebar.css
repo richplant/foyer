@@ -43,7 +43,7 @@ button.section-header:hover { background: var(--line); }
  * the tooltip, until there is room for the label on one line (measured: 114 px of page for the New group row, 134 px
  * for the Add service tile inside a group). Never wrapped or cut-off text. */
 .new-group, .add-service { display: flex; align-items: center; justify-content: center; gap: 6px; flex: none; width: var(--tile); height: var(--tile); border: 1px dashed var(--line); border-radius: 9px; color: var(--muted-fg); }
-.new-group { align-self: flex-start; margin-left: 10px; }
+.new-group { align-self: flex-start; margin-left: 10px; max-width: calc(100% - 10px); }
 .new-group:hover, .add-service:hover { background: var(--line); color: var(--fg); }
 .new-group .plus, .add-service .plus { font-size: 18px; line-height: 1; }
 .new-group .label, .add-service .label { display: none; white-space: nowrap; }

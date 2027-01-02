@@ -31,15 +31,18 @@ let importStatus = ''; // kept across redraws, so warnings stay readable
 
 const byOrder = (a, b) => a.order - b.order;
 
+/** Saves through the background; resolves to whether it was saved (a refusal is shown on the page). */
 async function save(config, icons = view.icons) {
   const { ok, errors } = validateConfig(config);
-  if (!ok) { showError(errors.join('\n')); return; }
+  if (!ok) { showError(errors.join('\n')); return false; }
   try {
     await send({ type: 'saveConfig', config, icons, baseRevision: view.revision });
+    return true;
   } catch (e) {
     const message = String(e.message ?? e);
-    if (message.includes('config-changed')) { await refresh(); showError(t('configChanged')); return; }
+    if (message.includes('config-changed')) { await refresh(); showError(t('configChanged')); return false; }
     showError(message);
+    return false;
   }
 }
 
@@ -398,7 +401,7 @@ async function goToTarget(target) {
     const workspace = view.config.workspaces.find((w) => w.id === target.workspaceId) ?? view.config.workspaces[0];
     const name = t('newGroupName');
     const made = addSection(view.config, { workspaceId: workspace.id, name, tag: defaultTag(name), colour: '#2b6cb0' });
-    await save(made.config);
+    if (!(await save(made.config))) return; // the error is on the page, and there is no new field to go to
     focus = `[data-section-name="${made.id}"]`;
   } else if (target.kind === 'section') focus = `[data-section-name="${target.id}"]`;
   else if (target.kind === 'addService') focus = `[data-add-service="${target.sectionId}"]`;

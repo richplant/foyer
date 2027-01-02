@@ -58,3 +58,39 @@ test('a new group is created and its name field focused; a group target focuses 
   assert.equal(document.activeElement, document.querySelector(`[data-section-name="${acme.id}"]`));
   assert.equal(saves.length, 1, 'only "New group" creates anything');
 });
+
+test('a new group that could not be saved shows the error and focuses nothing', async () => {
+  const config = createEmptyConfig();
+  const dom = new JSDOM(html, { url: 'moz-extension://foyer/settings/settings.html', pretendToBeVisual: true });
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.location = dom.window.location;
+  const focused = [];
+  const realFocus = dom.window.HTMLElement.prototype.focus;
+  dom.window.HTMLElement.prototype.focus = function focus(...a) { focused.push(this); return realFocus.apply(this, a); };
+  let target = { kind: 'newSection', workspaceId: config.workspaces[0].id };
+  const unhandled = [];
+  const onUnhandled = (e) => unhandled.push(e);
+  process.on('unhandledRejection', onUnhandled);
+  globalThis.browser = {
+    i18n: { getMessage: (k) => messages[k]?.message ?? '' },
+    runtime: {
+      sendMessage: async (m) => {
+        if (m.type === 'saveConfig') throw new Error('storage is full');
+        if (m.type === 'takeSettingsTarget') { const t = target; target = null; return t; }
+        return m.type === 'getState' ? { config, local: createLocalState(config), icons: {}, siteIcons: {}, autostart: false, revision: 1, trayAvailable: true } : null;
+      },
+      onMessage: { addListener: () => {} },
+      getURL: (p) => `moz-extension://foyer/${p}`,
+    },
+    permissions: { request: async () => true },
+  };
+  await import('../settings/settings.js?save-fails');
+  await settle();
+  process.off('unhandledRejection', onUnhandled);
+  const box = document.getElementById('error');
+  assert.equal(box.hidden, false);
+  assert.equal(box.textContent, 'storage is full');
+  assert.equal(focused.filter((n) => n.matches('[data-section-name]')).length, 0, 'no field to focus was looked for');
+  assert.deepEqual(unhandled, []);
+});

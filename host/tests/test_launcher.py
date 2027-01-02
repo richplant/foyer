@@ -45,3 +45,31 @@ def test_command_line_and_environment(tmp_path):
     assert env["FOYER_FIREFOX"] == "/app/extra/firefox/firefox"
     assert env["FOYER_PROFILE"] == str(tmp_path / "profile")
     assert env["MOZ_APP_REMOTINGNAME"] == "io.github.richplant.Foyer"
+
+
+def test_a_new_profile_opens_the_sidebar_at_96_px(tmp_path):
+    share = tmp_path / "share"
+    share.mkdir()
+    (share / "userChrome.css").write_text("/* css */")
+    (share / "policies.json").write_text(json.dumps({"policies": {"Preferences": {}}}))
+    profile = launcher.prepare_profile(tmp_path / "data", share, home=tmp_path / "home", host_path="/bin/foyer-host")
+    saved = json.loads((profile / "xulstore.json").read_text())
+    assert saved["chrome://browser/content/browser.xhtml"]["sidebar-box"] == {"style": "width: 96px;"}
+
+
+def test_a_profile_with_saved_state_keeps_its_sidebar_width(tmp_path):
+    share = tmp_path / "share"
+    share.mkdir()
+    (share / "userChrome.css").write_text("/* css */")
+    (share / "policies.json").write_text(json.dumps({"policies": {"Preferences": {}}}))
+    profile = tmp_path / "data" / "profile"
+    profile.mkdir(parents=True)
+    mine = json.dumps({"chrome://browser/content/browser.xhtml": {"sidebar-box": {"style": "width: 210px;"}}})
+    (profile / "xulstore.json").write_text(mine)
+    launcher.prepare_profile(tmp_path / "data", share, home=tmp_path / "home", host_path="/bin/foyer-host")
+    assert (profile / "xulstore.json").read_text() == mine
+    # Also when Firefox has written the file but the user never resized the sidebar: that is state to keep, not a gap to fill.
+    other = json.dumps({"chrome://browser/content/browser.xhtml": {"main-window": {"width": "1200"}}})
+    (profile / "xulstore.json").write_text(other)
+    launcher.prepare_profile(tmp_path / "data", share, home=tmp_path / "home", host_path="/bin/foyer-host")
+    assert (profile / "xulstore.json").read_text() == other

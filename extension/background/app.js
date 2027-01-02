@@ -171,7 +171,9 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
   function applySchemes() {
     const run = schemeChain.then(async () => {
       if (!state.local) return;
+      const before = state.systemScheme ?? state.detectedScheme;
       state.detectedScheme = (await scheme.detect()) ?? state.detectedScheme;
+      if ((state.systemScheme ?? state.detectedScheme) !== before) broadcast({ type: 'changed' });
       const id = await activeServiceId();
       await scheme.apply({ chrome: colourScheme(state.local), content: resolveScheme(effectiveScheme(state.local, id), state.systemScheme) });
     });
@@ -387,6 +389,7 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     enqueue(async () => {
       try {
         state.detectedScheme = await scheme.detect(); // before anything sets an override
+        scheme.watch(() => applySchemes().catch(() => {})); // the desktop changed, or we did: detect() tells which
         await navigation.init();
         await siteIcons.load();
         const { local } = await browser.storage.local.get('local');

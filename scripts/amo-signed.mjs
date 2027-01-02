@@ -50,28 +50,51 @@ export async function findVersion({ fetch, auth, guid, version }) {
   return { status: 'missing' };
 }
 
+/** Tries before giving up when Mozilla has not answered once: it is down, not slow to sign. */
+const TRIES_BEFORE_ANY_ANSWER = 4;
+
+async function download({ fetch, auth, url }) {
+  const headers = new URL(url).origin === API_ORIGIN ? { Authorization: auth() } : {};
+  let response;
+  try {
+    response = await fetch(url, { headers });
+  } catch (e) {
+    throw new Transient(`downloading the signed file failed: ${e.message}`);
+  }
+  if (response.status >= 500) throw new Transient(`downloading the signed file failed: ${response.status}`);
+  if (!response.ok) throw new Error(`downloading the signed file failed: ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
 /** Writes the signed file when Mozilla has the version, waiting for its review if needed. Returns 'downloaded' or 'missing'. */
 export async function fetchSigned({ fetch, auth, guid, version, write, waitMs = 0, intervalMs = 15_000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, log = () => {} }) {
   const deadline = now() + waitMs;
+  let answered = false;
+  let tries = 0;
+  let lastError = null;
   for (;;) {
-    let found = null;
+    tries += 1;
     try {
-      found = await findVersion({ fetch, auth, guid, version });
+      const found = await findVersion({ fetch, auth, guid, version });
+      answered = true;
+      if (found.status === 'missing') return 'missing';
+      if (found.status === 'signed') {
+        write(await download({ fetch, auth, url: found.url }));
+        return 'downloaded';
+      }
+      if (found.status === 'disabled') {
+        throw new Error(`Mozilla rejected extension ${version} (file status: disabled), and it keeps the number: bump the extension version in extension/manifest.json`);
+      }
+      log(`extension ${version} is ${found.status} at Mozilla; waiting`);
     } catch (e) {
       if (!(e instanceof Transient)) throw e;
+      lastError = e;
+      if (!answered && tries >= TRIES_BEFORE_ANY_ANSWER) throw new Error(`${e.message}, ${tries} times`);
       log(`${e.message}; trying again`);
     }
-    if (found?.status === 'missing') return 'missing';
-    if (found?.status === 'signed') {
-      const headers = new URL(found.url).origin === API_ORIGIN ? { Authorization: auth() } : {};
-      const response = await fetch(found.url, { headers });
-      if (!response.ok) throw new Error(`downloading the signed file failed: ${response.status}`);
-      write(new Uint8Array(await response.arrayBuffer()));
-      return 'downloaded';
+    if (now() >= deadline) {
+      throw new Error(`extension ${version} was not signed within ${Math.round(waitMs / 1000)} s${lastError ? ` (last error: ${lastError.message})` : ''}`);
     }
-    if (found?.status === 'disabled') throw new Error(`Mozilla rejected extension ${version} (file status: disabled)`);
-    if (found) log(`extension ${version} is ${found.status} at Mozilla; waiting`);
-    if (now() >= deadline) throw new Error(`extension ${version} was not signed within ${Math.round(waitMs / 1000)} s`);
     await sleep(intervalMs);
   }
 }

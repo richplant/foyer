@@ -162,7 +162,13 @@ jobs:
               mv "$xpi" out/foyer.xpi
             else
               echo "::warning::web-ext sign failed; fetching the version from Mozilla in case the upload got through"
-              fetch_signed
+              status=0; fetch_signed || status=$?
+              if [ "$status" -eq 3 ]; then
+                echo "::error::web-ext sign failed and Mozilla has no extension $EXTENSION: see web-ext's output above. If Mozilla deleted this version, it keeps the number: bump the extension version in extension/manifest.json"
+                exit 1
+              elif [ "$status" -ne 0 ]; then
+                exit "$status"
+              fi
             fi
           elif [ "$status" -ne 0 ]; then
             exit "$status"

@@ -22,6 +22,7 @@ import { createScheme } from './scheme.js';
 import { siteOf, iconPageAllowed } from '../lib/links.js';
 
 const STALE_ALARM = 'foyer-stale';
+const SETTINGS_TARGET_TTL_MS = 10_000; // how long a Settings target waits for the page to pick it up
 
 export function createApp(browser, { timers = globalThis, now = () => Date.now(), log = console.warn, fetch = globalThis.fetch?.bind(globalThis) } = {}) {
   const siteIcons = createSiteIcons(browser, { fetch, log });
@@ -304,15 +305,24 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
       case 'openSettings': {
         // The Settings page picks the target up (takeSettingsTarget) once it is open: it may be loading, or already showing.
         const { kind, workspaceId, sectionId, id } = msg.target ?? {};
-        if (['newSection', 'section', 'addService'].includes(kind)) state.settingsTarget = { kind, workspaceId, sectionId, id };
-        await browser.runtime.openOptionsPage();
+        if (['newSection', 'section', 'addService'].includes(kind)) state.settingsTarget = { kind, workspaceId, sectionId, id, at: Date.now() };
+        try {
+          await browser.runtime.openOptionsPage();
+        } catch (e) {
+          state.settingsTarget = null; // the page never opened, so no later visit should act on this click
+          throw e;
+        }
         broadcast({ type: 'changed' });
         return null;
       }
       case 'takeSettingsTarget': {
+        // Only a fresh target counts: one left over (say, from a click during first run, when Settings doesn't
+        // take it) must not create a group on some later, ordinary visit.
         const target = state.settingsTarget;
         state.settingsTarget = null;
-        return target;
+        if (!target || Date.now() - target.at > SETTINGS_TARGET_TTL_MS) return null;
+        const { at, ...rest } = target;
+        return rest;
       }
       case 'saveConfig': return saveConfig(msg.config, msg.icons ?? state.icons, { baseRevision: msg.baseRevision });
       case 'setLocal': return setLocal(msg.patch ?? {});

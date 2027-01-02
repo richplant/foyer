@@ -814,3 +814,22 @@ test('settings target: the sidebar sends the Settings page to a group, once', as
   assert.equal(await ask(b, { type: 'takeSettingsTarget' }), null, 'unknown targets are ignored, Settings still opens');
   assert.equal(opened, 2);
 });
+
+test('settings target: a target nobody takes soon goes stale, and a failed open drops it', async () => {
+  const b = createFakeBrowser();
+  const { config } = fixture();
+  await boot(b, config);
+  const target = { kind: 'newSection', workspaceId: config.workspaces[0].id };
+  const realNow = Date.now;
+  try {
+    let now = realNow();
+    Date.now = () => now;
+    await ask(b, { type: 'openSettings', target });
+    now += 11_000;
+    assert.equal(await ask(b, { type: 'takeSettingsTarget' }), null, 'a Settings visit long after the click does not act on it');
+  } finally { Date.now = realNow; }
+  b.runtime.openOptionsPage = async () => { throw new Error('no options page'); };
+  await assert.rejects(ask(b, { type: 'openSettings', target }));
+  b.runtime.openOptionsPage = async () => {};
+  assert.equal(await ask(b, { type: 'takeSettingsTarget' }), null, 'a target whose page never opened is dropped');
+});

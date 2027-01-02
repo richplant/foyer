@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {
   createEmptyConfig, validateConfig, addWorkspace, addSection, addService,
   updateEntity, removeEntity, moveService, moveSection, workspacesVisible,
-  iconSize, createLocalState,
+  iconSize, createLocalState, colourScheme, serviceScheme, effectiveScheme, resolveScheme, pruneServiceSchemes,
 } from '../lib/config.js';
 
 function withSection() {
@@ -107,12 +107,58 @@ test('validateConfig requires extraIdps to be a list of domains', () => {
   assert.equal(validateConfig(bad).ok, false);
 });
 
-test('icon size is kept to 24–56 px in 2 px steps, 34 px by default', () => {
-  assert.equal(iconSize({}), 34);
-  assert.equal(iconSize({ iconSize: 'big' }), 34);
-  assert.equal(iconSize({ iconSize: 10 }), 24);
+test('icon size is kept to 32–56 px in 2 px steps, 44 px by default', () => {
+  assert.equal(iconSize({}), 44);
+  assert.equal(iconSize({ iconSize: 'big' }), 44);
+  assert.equal(iconSize({ iconSize: 10 }), 32);
   assert.equal(iconSize({ iconSize: 99 }), 56);
+  assert.equal(iconSize({ iconSize: 24 }), 32, 'a stored size below the new minimum is raised');
+  assert.equal(iconSize({ iconSize: 34 }), 34);
   assert.equal(iconSize({ iconSize: 41 }), 42);
   assert.equal(iconSize({ iconSize: 48 }), 48);
-  assert.equal(createLocalState(createEmptyConfig()).iconSize, 34);
+  assert.equal(createLocalState(createEmptyConfig()).iconSize, 44);
+  assert.equal('sidebarWidth' in createLocalState(createEmptyConfig()), false, 'Firefox keeps the sidebar width itself');
+});
+
+test('the global colour scheme is system, light or dark, and system by default', () => {
+  assert.equal(colourScheme({}), 'system');
+  assert.equal(colourScheme({ colourScheme: 'purple' }), 'system');
+  assert.equal(colourScheme({ colourScheme: 'dark' }), 'dark');
+  assert.equal(createLocalState(createEmptyConfig()).colourScheme, 'system');
+  assert.deepEqual(createLocalState(createEmptyConfig()).serviceScheme, {});
+});
+
+test('a service follows the global scheme unless it has its own', () => {
+  const local = { colourScheme: 'dark', serviceScheme: { a: 'light', b: 'system', c: 'nonsense' } };
+  assert.equal(serviceScheme(local, 'a'), 'light');
+  assert.equal(serviceScheme(local, 'b'), 'system');
+  assert.equal(serviceScheme(local, 'c'), 'follow');
+  assert.equal(serviceScheme(local, 'missing'), 'follow');
+  assert.equal(serviceScheme({}, 'a'), 'follow');
+  assert.equal(effectiveScheme(local, 'a'), 'light');
+  assert.equal(effectiveScheme(local, 'b'), 'system');
+  assert.equal(effectiveScheme(local, 'c'), 'dark');
+  assert.equal(effectiveScheme(local, null), 'dark');
+  assert.equal(effectiveScheme({}, 'x'), 'system');
+});
+
+test('system resolves to the desktop scheme when the host reported it', () => {
+  assert.equal(resolveScheme('system', 'dark'), 'dark');
+  assert.equal(resolveScheme('system', 'light'), 'light');
+  assert.equal(resolveScheme('system', null), 'system');
+  assert.equal(resolveScheme('system', 'odd'), 'system');
+  assert.equal(resolveScheme('light', 'dark'), 'light');
+  assert.equal(resolveScheme('dark', 'light'), 'dark');
+});
+
+test('choices for removed services are dropped', () => {
+  let c = createEmptyConfig();
+  const sec = addSection(c, { workspaceId: c.workspaces[0].id, name: 'Acme', tag: 'ACM' }); c = sec.config;
+  const svc = addService(c, { sectionId: sec.id, name: 'Chat', type: 'slack', url: 'https://acme.slack.com/' }); c = svc.config;
+  const local = { colourScheme: 'dark', serviceScheme: { [svc.id]: 'light', gone: 'dark' } };
+  assert.deepEqual(pruneServiceSchemes(local, c), { colourScheme: 'dark', serviceScheme: { [svc.id]: 'light' } });
+  assert.equal(pruneServiceSchemes({ serviceScheme: { [svc.id]: 'light' } }, c).serviceScheme[svc.id], 'light');
+  const same = { serviceScheme: { [svc.id]: 'light' } };
+  assert.equal(pruneServiceSchemes(same, c), same, 'unchanged when nothing is dropped');
+  assert.deepEqual(pruneServiceSchemes({}, c), {});
 });

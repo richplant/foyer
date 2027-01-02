@@ -15,6 +15,7 @@ from .protocol import read_message, write_message
 from .state import AppState
 
 log = logging.getLogger("foyer_host")
+PROTOCOL_VERSION = 1
 
 
 class Host:
@@ -29,6 +30,12 @@ class Host:
         self.notify_fn = lambda title, body, service_id: None
         self.on_refresh = lambda events: None
         self.stopping = False
+        self.colour_scheme: str | None = None
+
+    def on_colour_scheme(self, scheme: str | None):
+        """The desktop's light/dark preference changed (or was first read): tell the extension."""
+        self.colour_scheme = scheme
+        self.send({"type": "colourScheme", "scheme": scheme})
 
     def on_tray_activate(self, token: str | None):
         if self.state.window_visible:
@@ -73,7 +80,11 @@ class Host:
             self.open_fn(msg.get("url"))
         elif kind == "autostart":
             self.autostart_fn(bool(msg.get("enabled")))
-        elif kind != "hello":
+        elif kind == "hello":
+            # `dock`: userChrome.css ships with this host and docks Firefox's buttons at the foot of the sidebar.
+            self.send({"type": "hello", "version": PROTOCOL_VERSION, "dock": True})
+            self.send({"type": "colourScheme", "scheme": self.colour_scheme})
+        else:
             log.info("unknown message type %r", kind)
 
 
@@ -149,6 +160,9 @@ async def run(stdin, stdout, connect_bus=_connect_session_bus, env=None) -> None
             state.tray_available = available
             send({"type": "trayAvailable", "available": available})
 
+        from .appearance import watch_colour_scheme
+
+        spawn(watch_colour_scheme(bus, host.on_colour_scheme))
         await watch_watcher(bus, tray_changed)
         tray_changed(await register(bus))
     else:

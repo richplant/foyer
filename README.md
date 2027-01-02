@@ -10,6 +10,7 @@ Foyer is built on Firefox. It runs the official Firefox release on a profile of 
 
 - **Each service in its own container.** Every service has its own cookies, storage and cache, so two Slack workspaces or three Gmail accounts stay signed in side by side.
 - **Tell services apart at a glance.** Each service shows its site's own icon (taken from the page once it has loaded), or an icon you upload, with an optional mark to tell two accounts apart. Set the icon size in Settings; it applies to this computer only.
+- **Light, dark or the desktop's.** Choose the colour scheme for Foyer's window and sidebar in Settings, and override it for a single service whose page should differ. Both apply to this computer only. Pages change colour only if their site supports light and dark.
 - **Unread counts** on each service, section and workspace, and in the tray icon. Services that can only say "something new" show a dot.
 - **Notifications** from Foyer itself, titled with the section and service ("Acme · Teams: 2 new"). Mute a service, a section, a workspace or everything, and turn notifications off at any of those levels.
 - **Close to the tray.** Hiding minimises the window; the tray icon shows it again. Foyer can start at login.

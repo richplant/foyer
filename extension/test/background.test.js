@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createFakeBrowser } from './fake-browser.js';
-import { createEmptyConfig, addWorkspace, addSection, addService, updateEntity } from '../lib/config.js';
+import { createEmptyConfig, addWorkspace, addSection, addService, updateEntity, removeEntity } from '../lib/config.js';
 import { packConfig } from '../lib/syncstore.js';
 import { createApp } from '../background/app.js';
 import { createNative } from '../background/native.js';
@@ -27,9 +27,9 @@ function fixture() {
 
 const noTimers = { setTimeout: () => 0 };
 
-async function boot(b, config) {
+async function boot(b, config, options = {}) {
   if (config) await b.storage.sync.set(packConfig(config, {}).items);
-  const app = createApp(b, { timers: noTimers, log: () => {} });
+  const app = createApp(b, { timers: noTimers, log: () => {}, ...options });
   app.start();
   await app.ready;
   await app.idle();
@@ -720,4 +720,180 @@ test('icons from a sign-in page are ignored; a page on another site the service 
   await b.runtime.onMessage.fire({ type: 'iconCandidates', candidates: [{ href: 'https://teams.live-example.net/t.png', size: 180 }] }, { tab: { ...tab, url: settled }, url: settled, id: b.runtime.id })[0];
   await app.idle();
   assert.deepEqual(fetched, ['https://teams.live-example.net/t.png']);
+});
+
+const ask = async (b, message) => {
+  const [answer] = b.runtime.onMessage.fire(message, { id: b.runtime.id, url: b.runtime.getURL('sidebar/sidebar.html') });
+  return answer;
+};
+const settled = () => new Promise((r) => setImmediate(r)); // the scheme is applied after the queue is idle
+const overrides = (b) => b.browserSettings.overrideContentColorScheme.calls.map((c) => c.value);
+
+test('colour scheme: the window follows the global choice, pages follow the shown service', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const app = await boot(b, config);
+  assert.deepEqual(b.theme.calls, [], 'nothing is touched while everything is on System');
+  await app.setLocal({ colourScheme: 'dark', serviceScheme: { [ids.B]: 'light' } });
+  await app.switchTo(ids.A);
+  await app.idle();
+  await settled();
+  assert.deepEqual(b.theme.calls, [{ update: { colors: {}, properties: { color_scheme: 'dark' } } }]);
+  assert.equal(overrides(b).at(-1), 'dark', 'a service that follows Foyer gets the global choice');
+  await app.switchTo(ids.B);
+  await app.idle();
+  await settled();
+  assert.equal(overrides(b).at(-1), 'light', 'a service with its own choice gets it');
+  assert.equal(b.theme.calls.length, 1, 'the window keeps the global choice');
+  await app.switchTo(ids.C);
+  await app.idle();
+  await settled();
+  assert.equal(overrides(b).at(-1), 'dark');
+  await app.setLocal({ colourScheme: 'system' });
+  assert.deepEqual(b.theme.calls.at(-1), { reset: true });
+});
+
+test('colour scheme: a service set to System follows the desktop, not the window theme', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const app = await boot(b, config);
+  await app.setLocal({ colourScheme: 'dark', serviceScheme: { [ids.A]: 'system' } });
+  await app.switchTo(ids.A);
+  await app.idle();
+  assert.equal(overrides(b).at(-1), 'system', 'without a report from the host, Firefox decides');
+  b._.fromHost({ type: 'colourScheme', scheme: 'light' });
+  await app.idle();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(overrides(b).at(-1), 'light');
+  b._.fromHost({ type: 'colourScheme', scheme: 'dark' });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(overrides(b).at(-1), 'dark');
+  assert.equal((await ask(b, { type: 'getState' })).systemScheme, 'dark');
+});
+
+test('colour scheme: quick switches apply in order, and the last shown service wins', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const app = await boot(b, config);
+  await app.setLocal({ serviceScheme: { [ids.A]: 'dark', [ids.B]: 'light' } });
+  const realQuery = b.tabs.query;
+  const held = []; // each tab query answers with what was active when it was asked, but only when released
+  b.tabs.query = (q) => { const answer = realQuery(q); return new Promise((resolve) => held.push(() => resolve(answer))); };
+  const tick = () => new Promise((r) => setImmediate(r));
+  await b.tabs.update(tabOf(app, ids.A), { active: true });
+  const first = app.setLocal({ colourScheme: 'system' });
+  for (let i = 0; i < 10; i += 1) await tick();
+  await b.tabs.update(tabOf(app, ids.B), { active: true });
+  const second = app.setLocal({ colourScheme: 'system' });
+  for (let i = 0; i < 10; i += 1) await tick();
+  // Answer the newest question first, as a slow first query would allow, until nothing is left waiting.
+  for (let i = 0; i < 20; i += 1) { held.pop()?.(); await tick(); }
+  await Promise.all([first, second]);
+  assert.equal(overrides(b).at(-1), 'light', 'the service that is shown decides, whatever order the answers came in');
+});
+
+/** A page's matchMedia the way Firefox answers it: the override changes prefers-color-scheme, so a taint is visible. */
+const desktopMedia = (b, desktop) => () => ({ matches: (b.browserSettings.overrideContentColorScheme.value === 'system' ? desktop : b.browserSettings.overrideContentColorScheme.value) === 'dark' });
+
+test('colour scheme: with no report from the host, the pages use the desktop scheme read before any override', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const app = await boot(b, config, { matchMedia: desktopMedia(b, 'dark') });
+  assert.equal((await ask(b, { type: 'getState' })).systemScheme, 'dark', 'a concrete scheme for Foyer\'s own pages');
+  await app.setLocal({ serviceScheme: { [ids.A]: 'light' } });
+  await app.switchTo(ids.A);
+  await app.idle();
+  assert.equal(overrides(b).at(-1), 'light');
+  assert.equal((await ask(b, { type: 'getState' })).systemScheme, 'dark', 'the service\'s override does not flip the pages');
+  await app.switchTo(ids.B);
+  await app.idle();
+  assert.equal(overrides(b).at(-1), 'system', 'a service on System is still left to Firefox without a host report');
+  b._.fromHost({ type: 'colourScheme', scheme: 'light' });
+  await new Promise((r) => setImmediate(r));
+  assert.equal((await ask(b, { type: 'getState' })).systemScheme, 'light', 'the host stays authoritative');
+});
+
+test('colour scheme: an override already in place at start-up is not mistaken for the desktop', async () => {
+  const b = createFakeBrowser();
+  const { config } = fixture();
+  b.browserSettings.overrideContentColorScheme.value = 'dark';
+  await boot(b, config, { matchMedia: desktopMedia(b, 'light') });
+  assert.equal((await ask(b, { type: 'getState' })).systemScheme, null);
+});
+
+test('colour scheme: a change in Settings is applied at once to the shown service', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const app = await boot(b, config);
+  await app.switchTo(ids.A);
+  await app.idle();
+  await ask(b, { type: 'setLocal', patch: { serviceScheme: { [ids.A]: 'dark' } } });
+  assert.equal(overrides(b).at(-1), 'dark');
+  await ask(b, { type: 'setLocal', patch: { colourScheme: 'light', serviceScheme: {} } });
+  assert.equal(overrides(b).at(-1), 'light');
+});
+
+test('colour scheme: a service that is removed loses its own choice', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const app = await boot(b, config);
+  await app.setLocal({ serviceScheme: { [ids.A]: 'dark', [ids.B]: 'light' } });
+  await app.saveConfig(removeEntity(config, 'service', ids.A), {});
+  await app.idle();
+  assert.deepEqual(app.state.local.serviceScheme, { [ids.B]: 'light' });
+  assert.deepEqual((await b.storage.local.get('local')).local.serviceScheme, { [ids.B]: 'light' });
+});
+
+test('saveConfig: a failure after the config is committed does not make the save look failed', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const logged = [];
+  const app = await boot(b, config, { log: (...a) => logged.push(a) });
+  await app.setLocal({ serviceScheme: { [ids.A]: 'dark' } });
+  const set = b.storage.local.set;
+  b.storage.local.set = async (o) => { if ('local' in o) throw new Error('disk full'); return set(o); };
+  const next = removeEntity(config, 'service', ids.A);
+  await app.saveConfig(next, {});
+  assert.ok(!app.state.config.services.some((s) => s.id === ids.A), 'the save took effect');
+  assert.ok(logged.some((a) => String(a[0]).includes('foyer')), 'and the failed clean-up was logged');
+});
+
+test('dock: the sidebar is told of a dock only when the host says so', async () => {
+  const b = createFakeBrowser();
+  const { config } = fixture();
+  await boot(b, config);
+  assert.equal((await ask(b, { type: 'getState' })).dock, false, 'no hello answer: an older host, no dock');
+  b._.fromHost({ type: 'hello', version: 1, dock: true });
+  assert.equal((await ask(b, { type: 'getState' })).dock, true);
+  assert.ok(b._.sidebarMessages.some((m) => m.type === 'changed'));
+});
+
+test('settings target: the sidebar sends the Settings page to a group, once', async () => {
+  const b = createFakeBrowser();
+  const { config } = fixture();
+  await boot(b, config);
+  let opened = 0;
+  b.runtime.openOptionsPage = async () => { opened += 1; };
+  await ask(b, { type: 'openSettings', target: { kind: 'newSection', workspaceId: config.workspaces[0].id } });
+  assert.equal(opened, 1);
+  assert.deepEqual(await ask(b, { type: 'takeSettingsTarget' }), { kind: 'newSection', workspaceId: config.workspaces[0].id, sectionId: undefined, id: undefined });
+  assert.equal(await ask(b, { type: 'takeSettingsTarget' }), null, 'taken once');
+  await ask(b, { type: 'openSettings', target: { kind: 'bogus' } });
+  assert.equal(await ask(b, { type: 'takeSettingsTarget' }), null, 'unknown targets are ignored, Settings still opens');
+  assert.equal(opened, 2);
+});
+
+test('settings target: a target nobody takes soon goes stale, and a failed open drops it', async () => {
+  const b = createFakeBrowser();
+  const { config } = fixture();
+  let clock = 1_000_000;
+  await boot(b, config, { now: () => clock });
+  const target = { kind: 'newSection', workspaceId: config.workspaces[0].id };
+  await ask(b, { type: 'openSettings', target });
+  clock += 11_000;
+  assert.equal(await ask(b, { type: 'takeSettingsTarget' }), null, 'a Settings visit long after the click does not act on it');
+  b.runtime.openOptionsPage = async () => { throw new Error('no options page'); };
+  await assert.rejects(ask(b, { type: 'openSettings', target }));
+  b.runtime.openOptionsPage = async () => {};
+  assert.equal(await ask(b, { type: 'takeSettingsTarget' }), null, 'a target whose page never opened is dropped');
 });

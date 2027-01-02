@@ -3,17 +3,19 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /* The layout follows the sidebar's own width (container queries).
- * Rail below 64 px (--rail-max, from the 2027-01-01 width spike: the
- * profile's userChrome.css lets the sidebar go down to 48 px); grid above. */
+ * The rail is below 72 px (--rail-max): a 44 px tile, the default, needs about 70 px of grid, so the
+ * grid starts at 72. The profile's userChrome.css lets the sidebar go down to 48 px. */
 :root {
-  --rail-max: 64px;
-  --bg: #1e1f24; --fg: #dddddd; --muted-fg: #9a9aa2; --line: #34363e; --focus: #4c9ffe;
-  --badge: #c62828; /* white text 5.6:1 */ --badge-muted: #6b6d75; --tile: 34px;
-  color-scheme: dark light;
+  --rail-max: 72px;
+  --row-max: 140px; /* at this width and up, Foyer's buttons and the docked Firefox ones share one row (four 28 px tiles, 4 px apart, 6 px in from each edge) */
+  /* light-dark() follows color-scheme: both sides of the page's colours come from one place. */
+  --bg: light-dark(#f4f4f6, #1e1f24); --fg: light-dark(#1d1d22, #dddddd); --muted-fg: light-dark(#5f6068, #9a9aa2);
+  --line: light-dark(#d5d6db, #34363e); --focus: light-dark(#0b5cd5, #4c9ffe); /* 5.4:1 on the light background */
+  --badge: #c62828; /* white text 5.6:1 */ --badge-muted: #6b6d75; --tile: 44px;
+  color-scheme: light dark; /* follows prefers-color-scheme, until the page sets data-scheme from Foyer's own setting */
 }
-@media (prefers-color-scheme: light) {
-  :root { --bg: #f4f4f6; --fg: #1d1d22; --muted-fg: #5f6068; --line: #d5d6db; --focus: #0b5cd5; } /* 5.4:1 on the light background */
-}
+:root[data-scheme="light"] { color-scheme: light; }
+:root[data-scheme="dark"] { color-scheme: dark; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 12px system-ui, sans-serif; }
 body { container-type: inline-size; container-name: sidebar; }
@@ -26,14 +28,37 @@ button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; bor
 .ws.on { opacity: 1; background: var(--line); }
 .ws .tag { display: none; }
 
-.sections { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 10px; }
+.sections { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 16px; }
 .section { border-left: 3px solid; padding-left: 7px; }
-.section-header { display: flex; align-items: center; gap: 6px; width: 100%; font-weight: 600; font-size: 11px; margin-bottom: 6px; white-space: nowrap; position: relative; }
-.section-header .name { overflow: hidden; text-overflow: ellipsis; }
+.section-header { display: flex; align-items: flex-start; gap: 6px; width: 100%; font-weight: 600; font-size: 11px; line-height: 14px; margin-bottom: 6px; padding: 3px 4px; border-radius: 6px; position: relative; text-align: start; }
+button.section-header:hover { background: var(--line); }
+.section-header .name { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: none; } /* wraps between words; inside a word only as a last resort */
+.rename { align-self: center; }
+/* Disclosure chevron: down when open, right when folded. */
+.chev { flex: none; width: 6px; height: 6px; margin: 3px 2px 0; border-right: 2px solid var(--muted-fg); border-bottom: 2px solid var(--muted-fg); transform: rotate(45deg) translate(-1px, -1px); transition: transform .12s; }
+.section.collapsed .chev { transform: rotate(-45deg); }
+@media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
+.rename { flex: 1; min-width: 0; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--focus); border-radius: 4px; padding: 1px 4px; }
+/* "+ New group" and an empty group's "+ Add service": dashed "+" tiles the size of a service tile, with the label as
+ * the tooltip, until there is room for the label on one line (measured: 114 px of page for the New group row, 134 px
+ * for the Add service tile inside a group). Never wrapped or cut-off text. */
+.new-group, .add-service { display: flex; align-items: center; justify-content: center; gap: 6px; flex: none; width: var(--tile); height: var(--tile); border: 1px dashed var(--line); border-radius: 9px; color: var(--muted-fg); }
+.new-group { align-self: flex-start; margin-left: 10px; max-width: calc(100% - 10px); }
+.new-group:hover, .add-service:hover { background: var(--line); color: var(--fg); }
+.new-group .plus, .add-service .plus { font-size: 18px; line-height: 1; }
+.new-group .label, .add-service .label { display: none; white-space: nowrap; }
+@container sidebar (min-width: 114px) {
+  .new-group { align-self: stretch; margin-left: 0; width: auto; height: auto; padding: 8px; border-radius: 8px; }
+  .new-group .label { display: inline; }
+}
+@container sidebar (min-width: 134px) {
+  .add-service { width: auto; padding: 0 12px; }
+  .add-service .label { display: inline; }
+}
 .section-header .tag { display: none; font-size: 9px; font-weight: 700; text-transform: uppercase; padding: 1px 4px; border-radius: 3px; color: #fff; }
-.section-header .badge { position: static; margin-left: auto; }
+.section-header .badge { position: static; margin-left: auto; margin-block: -2px; flex: none; } /* centred on the first line */
 .section.collapsed .section-header { opacity: .8; }
-.services { display: flex; flex-wrap: wrap; gap: 11px; }
+.services { display: flex; flex-wrap: wrap; gap: 12px; }
 
 .svc { position: relative; width: var(--tile); height: var(--tile); flex: none; border-radius: 9px; }
 .svc .tile, .svc img { display: flex; width: 100%; height: 100%; border-radius: 9px; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: calc(var(--tile) * 0.38); object-fit: cover; }
@@ -50,29 +75,66 @@ button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; bor
 .toolbar { position: relative; display: flex; gap: 4px; justify-content: space-around; padding: 6px; border-top: 1px solid var(--line); }
 .tool { width: 28px; height: 28px; border-radius: 6px; font-size: 15px; color: var(--muted-fg); }
 .tool:hover { background: var(--line); color: var(--fg); }
-.menu { position: absolute; bottom: 40px; left: 6px; z-index: 2; display: flex; flex-direction: column; min-width: 200px; padding: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / .35); }
+.menu { position: absolute; bottom: 40px; left: 6px; right: 6px; max-width: 240px; z-index: 2; display: flex; flex-direction: column; padding: 4px; /* inside the page: it can't draw outside its width */ background: var(--bg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / .35); }
 .menu[hidden] { display: none; }
+.group-menu { position: fixed; z-index: 3; left: 6px; right: 6px; max-width: 240px; bottom: auto; }
 .menu button { text-align: start; padding: 6px 10px; border-radius: 5px; }
 .menu button:hover { background: var(--line); }
-.notice { margin: 8px; color: var(--muted-fg); }
+.menu [data-action="settings"] { display: none; } /* the row has its own ⚙ button, except on the rail */
 
 .drop-before { box-shadow: -3px 0 0 var(--focus); }
 .drop-after { box-shadow: 3px 0 0 var(--focus); }
 
+/* A group's name wraps between words (inside a word only as a last resort). Measured beside the chevron, a
+ * name column is the sidebar's width minus 50 px in an open group, and minus 74 px in a folded one (which
+ * also shows its unread badge). "Globex Corporation" needs about 70 px for two lines and "Initech Consulting
+ * Ltd" about 80. So below 130 px an open group, and below 150 px a folded one, show the short tag chip the
+ * rail uses rather than a cut-off name. Below 130 px a folded group's badge follows the chip, wrapping under it when there is no room, so it never
+ * covers the chip's letters; from 130 px it has room beside it. */
+@container sidebar (min-width: 72px) and (max-width: 129.98px) {
+  .section-header { align-items: center; }
+  .chev { margin-top: 0; }
+  .section-header .name { display: none; }
+  .section-header .tag { display: inline-block; }
+  .section.collapsed .section-header { flex-wrap: wrap; row-gap: 3px; }
+  .section.collapsed .section-header .badge { margin: 0; min-width: 16px; height: 16px; font-size: 10px; }
+}
+@container sidebar (min-width: 130px) and (max-width: 149.98px) {
+  .section.collapsed .section-header { align-items: center; }
+  .section.collapsed .chev { margin-top: 0; }
+  .section.collapsed .section-header .name { display: none; }
+  .section.collapsed .section-header .tag { display: inline-block; }
+}
+
+/* One row: the profile's userChrome.css docks Firefox's two buttons in the left half of this row (same
+ * breakpoint, 140 px, on #sidebar-box), so this row keeps to the right half. Each half spaces its two
+ * buttons evenly, which spaces all four evenly. Only when the host has said the dock exists. */
+@container sidebar (min-width: 140px) {
+  #root[data-dock] .toolbar { padding-inline: 50% 0; }
+}
+
 /* Rail: one icon per row, section tag instead of name, tools stacked. */
-@container sidebar (max-width: 63.98px) {
+@container sidebar (max-width: 71.98px) {
   .sections { padding: 6px 0; align-items: center; }
   .section { border-left: 0; padding-left: 0; display: flex; flex-direction: column; align-items: center; }
-  .section-header { justify-content: center; }
+  .section-header { justify-content: center; gap: 2px; padding: 2px; margin-bottom: 6px; }
+  .chev { width: 4px; height: 4px; margin: 0 1px; border-width: 1.5px; }
+  .new-group { align-self: center; margin-left: 0; }
   .section-header .name { display: none; }
   .section-header .tag { display: inline; }
-  .section-header .badge { display: none; }
+  .section.collapsed .section-header { flex-wrap: wrap; row-gap: 3px; }
+  .section.collapsed .section-header .badge { margin: 0; min-width: 16px; height: 16px; font-size: 10px; }
   .services { flex-direction: column; align-items: center; }
   .workspaces { flex-direction: column; align-items: center; padding: 6px 0; }
   .ws .name { display: none; }
   .ws .tag { display: inline; font-size: 9px; font-weight: 700; }
   .toolbar { flex-direction: column; align-items: center; }
-  .menu { left: 100%; bottom: 6px; }
+  .tool[data-action="settings"] { display: none; }
+  .menu [data-action="settings"] { display: block; }
+  /* Menus stay inside the rail: a page can't draw outside its own width, so they fill it and the labels wrap. */
+  .menu { left: 2px; right: 2px; padding: 2px; font-size: 10px; }
+  .group-menu { left: 2px; right: 2px; padding: 2px; font-size: 10px; }
+  .menu button { padding: 6px 1px; text-align: center; hyphens: auto; overflow-wrap: break-word; }
   .drop-before { box-shadow: 0 -3px 0 var(--focus); }
   .drop-after { box-shadow: 0 3px 0 var(--focus); }
 }

@@ -7,7 +7,9 @@
  * modules beside it. Every change to the config or the tabs runs through one
  * queue, so a sync change, a closed tab and a settings save never interleave.
  */
-import { validateConfig, createLocalState, workspacesVisible, createEmptyConfig } from '../lib/config.js';
+import {
+  validateConfig, createLocalState, workspacesVisible, createEmptyConfig, colourScheme, effectiveScheme, resolveScheme, pruneServiceSchemes,
+} from '../lib/config.js';
 import { getRule, evaluate, isStale } from '../lib/unread.js';
 import { computeTotals, notificationsFor } from '../lib/totals.js';
 import { loadConfig, saveConfig as writeConfig, saveGlobal as writeGlobal, onChanged } from './sync.js';
@@ -16,17 +18,21 @@ import { createNavigation } from './navigation.js';
 import { createWindowControl } from './window.js';
 import { createNative } from './native.js';
 import { createSiteIcons } from './siteicons.js';
+import { createScheme } from './scheme.js';
 import { siteOf, iconPageAllowed } from '../lib/links.js';
 
 const STALE_ALARM = 'foyer-stale';
+const SETTINGS_TARGET_TTL_MS = 10_000; // how long a Settings target waits for the page to pick it up
 
-export function createApp(browser, { timers = globalThis, now = () => Date.now(), log = console.warn, fetch = globalThis.fetch?.bind(globalThis) } = {}) {
+export function createApp(browser, { timers = globalThis, now = () => Date.now(), log = console.warn, fetch = globalThis.fetch?.bind(globalThis), matchMedia = globalThis.matchMedia?.bind(globalThis) } = {}) {
   const siteIcons = createSiteIcons(browser, { fetch, log });
   const state = {
     config: null, icons: {}, items: {}, local: null, mapping: {}, complete: false, rejected: false,
     // Starts at a random point, so a page's revision from an earlier background run never matches.
     revision: crypto.getRandomValues(new Uint32Array(1))[0] * 1024,
     unread: {}, lastSignalAt: {}, baselined: new Set(), trayAvailable: null, startedAt: now(),
+    settingsTarget: null, // where the Settings page should go when it opens: a new group, or a group's settings or add-service form
+    dock: false, systemScheme: null, detectedScheme: null, // what the host last said: the dock capability and the desktop's scheme
   };
   let queue = Promise.resolve();
   let resolveReady;
@@ -61,6 +67,7 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     return id ? serviceById(id) : null;
   };
 
+  const scheme = createScheme(browser, { log, matchMedia });
   const native = createNative(browser, { onMessage: onHostMessage, timers, log });
   const window = createWindowControl(browser, { trayAvailable: () => state.trayAvailable, sendHost: native.send, log });
   const navigation = createNavigation(browser, {
@@ -107,7 +114,16 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
       state.complete = !loaded.partial;
     }
     await reconcileNow();
+    if (state.config && !state.rejected && state.complete) await pruneLocal();
     if (state.config && !state.rejected && state.complete) await siteIcons.prune(Object.fromEntries(state.config.services.map((x) => [x.id, siteOf(x.url)])));
+  }
+
+  /** Forgets per-computer choices for services that no longer exist. */
+  async function pruneLocal() {
+    const pruned = pruneServiceSchemes(state.local, state.config);
+    if (pruned === state.local) return;
+    state.local = pruned;
+    await browser.storage.local.set({ local: state.local });
   }
 
   /**
@@ -129,6 +145,13 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
       state.icons = icons;
       state.revision += 1;
       await reconcileNow(removed);
+      // The save is committed: a failing clean-up must not make it look failed.
+      try {
+        await pruneLocal();
+        await applySchemes();
+      } catch (e) {
+        log('foyer: the clean-up after a save failed', e);
+      }
     });
   }
 
@@ -136,6 +159,24 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     state.local = { ...state.local, ...patch };
     await browser.storage.local.set({ local: state.local });
     broadcast({ type: 'changed' });
+    if ('colourScheme' in patch || 'serviceScheme' in patch) await applySchemes();
+  }
+
+  /**
+   * The window follows the global choice; pages follow the shown service's (its own, else the global).
+   * One at a time, and the shown service is looked up inside the step, right before it is applied:
+   * two quick switches can't finish out of order and leave the earlier service's choice set.
+   */
+  let schemeChain = Promise.resolve();
+  function applySchemes() {
+    const run = schemeChain.then(async () => {
+      if (!state.local) return;
+      state.detectedScheme = (await scheme.detect()) ?? state.detectedScheme;
+      const id = await activeServiceId();
+      await scheme.apply({ chrome: colourScheme(state.local), content: resolveScheme(effectiveScheme(state.local, id), state.systemScheme) });
+    });
+    schemeChain = run.catch(() => {});
+    return run;
   }
 
   /** `queued`: the caller is itself a queued task, so it reconciles directly (enqueuing would wait on itself). */
@@ -191,6 +232,15 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
   function onHostMessage(m) {
     switch (m?.type) {
       case 'trayAvailable': state.trayAvailable = Boolean(m.available); break;
+      case 'hello':
+        state.dock = m.dock === true;
+        broadcast({ type: 'changed' });
+        break;
+      case 'colourScheme':
+        state.systemScheme = m.scheme === 'light' || m.scheme === 'dark' ? m.scheme : null;
+        broadcast({ type: 'changed' });
+        ready.then(() => applySchemes()).catch((e) => log('foyer: applying the colour scheme failed', e));
+        break;
       case 'show':
         (async () => { if (m.serviceId) await switchTo(m.serviceId); await window.show(); })().catch((e) => log('foyer: show failed', e));
         break;
@@ -265,11 +315,32 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     await ready;
     switch (msg?.type) {
       case 'getState':
-        return { autostart: Boolean((await browser.storage.local.get('autostart')).autostart), activeServiceId: await activeServiceId(), config: state.config, icons: state.icons, local: state.local, totals: totals(), workspacesVisible: workspacesVisible(state.config), trayAvailable: state.trayAvailable, revision: state.revision, siteIcons: siteIcons.all() };
+        return { autostart: Boolean((await browser.storage.local.get('autostart')).autostart), activeServiceId: await activeServiceId(), config: state.config, icons: state.icons, local: state.local, totals: totals(), workspacesVisible: workspacesVisible(state.config), trayAvailable: state.trayAvailable, dock: state.dock, systemScheme: state.systemScheme ?? state.detectedScheme, revision: state.revision, siteIcons: siteIcons.all() };
       case 'switchTo': return switchTo(msg.serviceId);
+      case 'openSettings': {
+        // The Settings page picks the target up (takeSettingsTarget) once it is open: it may be loading, or already showing.
+        const { kind, workspaceId, sectionId, id } = msg.target ?? {};
+        if (['newSection', 'section', 'addService'].includes(kind)) state.settingsTarget = { kind, workspaceId, sectionId, id, at: now() };
+        try {
+          await browser.runtime.openOptionsPage();
+        } catch (e) {
+          state.settingsTarget = null; // the page never opened, so no later visit should act on this click
+          throw e;
+        }
+        broadcast({ type: 'changed' });
+        return null;
+      }
+      case 'takeSettingsTarget': {
+        // Only a fresh target counts: one left over (say, from a click during first run, when Settings doesn't
+        // take it) must not create a group on some later, ordinary visit.
+        const target = state.settingsTarget;
+        state.settingsTarget = null;
+        if (!target || now() - target.at > SETTINGS_TARGET_TTL_MS) return null;
+        const { at, ...rest } = target;
+        return rest;
+      }
       case 'saveConfig': return saveConfig(msg.config, msg.icons ?? state.icons, { baseRevision: msg.baseRevision });
       case 'setLocal': return setLocal(msg.patch ?? {});
-      case 'hide': return window.hide();
       case 'setAutostart':
         await browser.storage.local.set({ autostart: Boolean(msg.enabled) });
         native.send({ type: 'autostart', enabled: Boolean(msg.enabled) });
@@ -297,7 +368,10 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
       navigation.onTabRemoved(tabId);
       if (!info?.isWindowClosing && serviceIdForTab(tabId)) enqueue(reconcileNow);
     });
-    browser.tabs.onActivated.addListener(() => broadcast({ type: 'changed' }));
+    browser.tabs.onActivated.addListener(() => {
+      broadcast({ type: 'changed' });
+      ready.then(() => applySchemes()).catch((e) => log('foyer: applying the colour scheme failed', e));
+    });
     browser.tabs.onUpdated.addListener((tabId, change, tab) => {
       if (change?.status === 'loading') { const id = serviceIdForTab(tabId); if (id) state.baselined.delete(id); }
       if (change?.favIconUrl) {
@@ -312,6 +386,7 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
 
     enqueue(async () => {
       try {
+        state.detectedScheme = await scheme.detect(); // before anything sets an override
         await navigation.init();
         await siteIcons.load();
         const { local } = await browser.storage.local.get('local');
@@ -327,6 +402,7 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
         resolveReady();
       }
       const { firstRunDone } = await browser.storage.local.get('firstRunDone');
+      await applySchemes().catch((e) => log('foyer: applying the colour scheme failed', e));
       if (!firstRunDone) await browser.tabs.create({ url: browser.runtime.getURL('settings/settings.html#firstrun'), active: true });
       else await showAServiceIfNoneActive();
     });

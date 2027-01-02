@@ -8,9 +8,10 @@
  * background says something changed.
  */
 import {
-  addWorkspace, addSection, addService, updateEntity, removeEntity, moveSection, moveService, newId, validateConfig, iconSize, ICON_SIZE,
+  addWorkspace, addSection, addService, updateEntity, removeEntity, moveSection, moveService, newId, validateConfig, iconSize, ICON_SIZE, SCHEMES, colourScheme, serviceScheme,
 } from '../lib/config.js';
 import { el } from '../lib/dom.js';
+import { applyPageScheme } from '../lib/pagescheme.js';
 import { tileColour } from '../lib/tiles.js';
 import { getRule, allRules } from '../lib/unread.js';
 import { CATALOGUE, serviceUrl, defaultTag, exportConfig, iconNote, moveBy } from './model.js';
@@ -30,15 +31,18 @@ let importStatus = ''; // kept across redraws, so warnings stay readable
 
 const byOrder = (a, b) => a.order - b.order;
 
+/** Saves through the background; resolves to whether it was saved (a refusal is shown on the page). */
 async function save(config, icons = view.icons) {
   const { ok, errors } = validateConfig(config);
-  if (!ok) { showError(errors.join('\n')); return; }
+  if (!ok) { showError(errors.join('\n')); return false; }
   try {
     await send({ type: 'saveConfig', config, icons, baseRevision: view.revision });
+    return true;
   } catch (e) {
     const message = String(e.message ?? e);
-    if (message.includes('config-changed')) { await refresh(); showError(t('configChanged')); return; }
+    if (message.includes('config-changed')) { await refresh(); showError(t('configChanged')); return false; }
     showError(message);
+    return false;
   }
 }
 
@@ -68,6 +72,33 @@ function iconSizeControl() {
     onchange: (e) => send({ type: 'setLocal', patch: { iconSize: iconSize({ iconSize: e.target.value }) } }),
   });
   return el('label', { className: 'icon-size' }, t('iconSize'), ' ', slider, ' ', value);
+}
+
+/** A colour scheme choice: a list of 'system', 'light', 'dark' (and for a service, 'follow' first), saved on this computer only. */
+function schemeSelect(current, { follow, label, onPick }) {
+  const choices = follow ? ['follow', ...SCHEMES] : SCHEMES;
+  const text = (c) => t(c === 'follow' ? 'schemeFollow' : `scheme${c[0].toUpperCase()}${c.slice(1)}`);
+  return el('label', {}, label, el('select', { onchange: (e) => onPick(e.target.value) },
+    ...choices.map((c) => el('option', { value: c, selected: c === current }, text(c)))));
+}
+
+function colourSchemeControl() {
+  return schemeSelect(colourScheme(view.local), {
+    label: t('colourScheme'),
+    onPick: (value) => send({ type: 'setLocal', patch: { colourScheme: colourScheme({ colourScheme: value }) } }),
+  });
+}
+
+/** A service's own choice; 'follow' removes it, so the service follows Foyer's setting again. */
+function serviceSchemeControl(service) {
+  return schemeSelect(serviceScheme(view.local, service.id), {
+    follow: true, label: t('serviceColourScheme'),
+    onPick: (value) => {
+      const next = { ...view.local.serviceScheme };
+      if (value === 'follow') delete next[service.id]; else next[service.id] = value;
+      return send({ type: 'setLocal', patch: { serviceScheme: next } });
+    },
+  });
 }
 
 function tile(service) {
@@ -111,6 +142,7 @@ function serviceEditor(service) {
       el('label', { className: 'grow' }, t('extraIdps'), textInput(service.extraIdps.join(', '), (v) => save(updateEntity(view.config, 'service', service.id, {
         extraIdps: v.split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean),
       })), { className: 'grow', placeholder: 'sso.example.com' }))),
+    el('div', { className: 'row' }, serviceSchemeControl(service)),
     el('div', { className: 'row' },
       el('label', {}, t('customIcon'), el('input', {
         type: 'file', accept: 'image/*',
@@ -158,7 +190,7 @@ function moveButtons(kind, id, name) {
 
 function addServiceForm(sectionId) {
   const error = el('p', { className: 'error', hidden: true });
-  const type = el('select', {}, ...CATALOGUE.map((e) => el('option', { value: e.type }, e.name)));
+  const type = el('select', { 'data-add-service': sectionId }, ...CATALOGUE.map((e) => el('option', { value: e.type }, e.name)));
   const name = el('input', { type: 'text', placeholder: t('name'), 'aria-label': t('name') });
   const detail = el('input', { type: 'text', 'aria-label': t('address') });
   const sync = () => {
@@ -186,7 +218,7 @@ function sectionBlock(section) {
   const workspaces = [...view.config.workspaces].sort(byOrder);
   return el('div', { className: 'section', style: `border-color:${section.colour}`, dataset: { sectionId: section.id } },
     el('div', { className: 'row' },
-      textInput(section.name, (v) => v && save(updateEntity(view.config, 'section', section.id, { name: v })), { className: 'grow', 'aria-label': t('sectionName') }),
+      textInput(section.name, (v) => v && save(updateEntity(view.config, 'section', section.id, { name: v })), { className: 'grow', 'aria-label': t('sectionName'), 'data-section-name': section.id }),
       textInput(section.tag, (v) => save(updateEntity(view.config, 'section', section.id, { tag: v.toUpperCase().slice(0, 4) })), { size: 4, maxlength: 4, 'aria-label': t('tag') }),
       el('input', { type: 'color', value: section.colour, 'aria-label': t('colour'), onchange: (e) => save(updateEntity(view.config, 'section', section.id, { colour: e.target.value })) }),
       ...toggles('section', section),
@@ -284,7 +316,8 @@ function generalCard() {
       el('label', {}, el('input', { type: 'checkbox', checked: view.config.global.muted, onchange: (e) => save({ ...view.config, global: { ...view.config.global, muted: e.target.checked } }) }), t('muteEverything')),
       el('label', {}, el('input', { type: 'checkbox', checked: view.config.global.notificationsEnabled, onchange: (e) => save({ ...view.config, global: { ...view.config.global, notificationsEnabled: e.target.checked } }) }), t('notifications')),
       el('label', {}, el('input', { type: 'checkbox', checked: view.autostart, onchange: (e) => send({ type: 'setAutostart', enabled: e.target.checked }) }), t('startAtLogin')),
-      iconSizeControl()),
+      iconSizeControl(), colourSchemeControl()),
+    el('p', { className: 'hint' }, t('schemeHint')),
     el('div', { className: 'row' },
       el('button', {
         type: 'button',
@@ -358,11 +391,30 @@ function draw() {
   else drawSettings();
 }
 
-async function refresh() {
+/**
+ * Where the sidebar sent us: a new group (created here, its name field focused so it can be named),
+ * a group's settings, or the form that adds a service to a group. Taken once, so a reload doesn't repeat it.
+ */
+async function goToTarget(target) {
+  let focus = null;
+  if (target.kind === 'newSection') {
+    const workspace = view.config.workspaces.find((w) => w.id === target.workspaceId) ?? view.config.workspaces[0];
+    const name = t('newGroupName');
+    const made = addSection(view.config, { workspaceId: workspace.id, name, tag: defaultTag(name), colour: '#2b6cb0' });
+    if (!(await save(made.config))) return; // the error is on the page, and there is no new field to go to
+    focus = `[data-section-name="${made.id}"]`;
+  } else if (target.kind === 'section') focus = `[data-section-name="${target.id}"]`;
+  else if (target.kind === 'addService') focus = `[data-add-service="${target.sectionId}"]`;
+  await refresh({ focus });
+}
+
+async function refresh({ focus = null } = {}) {
   view = await send({ type: 'getState' });
-  // Don't redraw under the user's cursor while they are typing in a field.
+  applyPageScheme(document.documentElement, view);
+  const pending = (focus || window.location.hash === '#firstrun') ? null : await send({ type: 'takeSettingsTarget' });
+  // Don't redraw under the user's cursor while they are typing in a field (unless the sidebar sent us somewhere).
   const active = document.activeElement;
-  if (active && root.contains(active) && active.matches('input[type=text], input[type=url], input[type=password]')) return;
+  if (!pending && !focus && active && root.contains(active) && active.matches('input[type=text], input[type=url], input[type=password]')) return;
   // Other controls (checkboxes, the icon size slider) are redrawn: keep keyboard focus on the same
   // one, found by id, or else by its place among the page's controls.
   const controls = () => [...root.querySelectorAll('input, select, textarea, button, a[href]')];
@@ -375,6 +427,14 @@ async function refresh() {
   const byPlace = index >= 0 && controls().length === count ? controls()[index] : null;
   const target = (focusedId && document.getElementById(focusedId)) || byPlace;
   target?.focus({ preventScroll: true });
+  if (focus) {
+    const field = document.querySelector(focus);
+    field?.scrollIntoView?.({ block: 'center' });
+    field?.focus();
+    field?.select?.();
+    return;
+  }
+  if (pending) await goToTarget(pending);
 }
 
 browser.runtime.onMessage.addListener((m) => { if (m?.type === 'changed') refresh(); });

@@ -3,6 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { createEmptyConfig, createLocalState, addWorkspace, addSection, addService, updateEntity } from '../lib/config.js';
 import { computeTotals } from '../lib/totals.js';
@@ -140,13 +141,14 @@ test('names are inserted as text, never as markup', () => {
   assert.equal(root.querySelector(`.section[data-section-id="${ids.acme}"] .name`).textContent, '<img src=x onerror=alert(1)>');
 });
 
-test('toolbar has page tools and hide to tray, with translated labels', () => {
+test('toolbar has page tools and settings, with translated labels, and no hide button', () => {
   const { c, unread } = fixture();
   const root = draw(c, unread, {}, null, { t: (k) => `«${k}»` });
-  assert.equal(root.querySelector('[data-action="hide"]').title, '«hideToTray»');
+  assert.equal(root.querySelector('[data-action="settings"]').title, '«settings»');
+  assert.equal(root.querySelector('[data-action="hide"]'), null);
   assert.equal(root.querySelector('[data-action="tools"]').title, '«pageTools»');
   const items = [...root.querySelectorAll('.menu [data-action]')].map((x) => x.dataset.action);
-  assert.deepEqual(items, ['reload', 'back', 'copyAddress', 'openExternal', 'toggleMute', 'toggleNotify']);
+  assert.deepEqual(items, ['reload', 'back', 'copyAddress', 'openExternal', 'toggleMute', 'toggleNotify', 'settings']);
 });
 
 test('a service button names its unread state for screen readers, and the visual badge is hidden from them', () => {
@@ -201,7 +203,78 @@ test('a service shows its site icon when it has no custom icon; a custom icon wi
 
 test('tiles take this computer\'s icon size', () => {
   const { c, unread } = fixture();
-  assert.equal(draw(c, unread).style.getPropertyValue('--tile'), '34px');
+  assert.equal(draw(c, unread).style.getPropertyValue('--tile'), '44px');
   assert.equal(draw(c, unread, { iconSize: 48 }).style.getPropertyValue('--tile'), '48px');
   assert.equal(draw(c, unread, { iconSize: 999 }).style.getPropertyValue('--tile'), '56px');
+});
+
+test('a group header has a chevron, and a tooltip saying what a click does', () => {
+  const { c, ids, unread } = fixture();
+  const t = (k, subs = []) => `«${k}${subs.join(',')}»`;
+  const open = draw(c, unread, {}, null, { t }).querySelector(`.section-header[data-section-id="${ids.acme}"]`);
+  assert.ok(open.querySelector('.chev:first-child'), 'the chevron comes first');
+  assert.equal(open.title, '«foldGroupAcme»');
+  assert.equal(open.getAttribute('aria-expanded'), 'true');
+  assert.match(open.getAttribute('aria-label'), /Acme/, 'the unread label stays');
+  const folded = draw(c, unread, { collapsed: { [ids.acme]: true } }, null, { t }).querySelector(`.section-header[data-section-id="${ids.acme}"]`);
+  assert.equal(folded.title, '«unfoldGroupAcme»');
+  assert.equal(folded.getAttribute('aria-expanded'), 'false');
+});
+
+test('a "New group" button follows the last group', () => {
+  const { c, unread } = fixture();
+  const sections = draw(c, unread, {}, null, { t: (k) => `«${k}»` }).querySelector('.sections');
+  const last = sections.lastElementChild;
+  assert.equal(last.dataset.action, 'newGroup');
+  assert.equal(last.title, '«newGroup»');
+  assert.ok(last.classList.contains('new-group'));
+  assert.ok(draw(createEmptyConfig(), {}).querySelector('.new-group'), 'also with no groups yet');
+});
+
+test('the rename field is labelled "Group name", not with the menu item\'s "Rename"', () => {
+  const messages = JSON.parse(readFileSync(new URL('../_locales/en/messages.json', import.meta.url), 'utf8'));
+  const t = (key) => messages[key]?.message ?? '';
+  const { c, ids, unread } = fixture();
+  const renaming = { id: ids.acme, value: 'Acme' };
+  const label = (opts) => draw(c, unread, {}, null, { renaming, ...opts }).querySelector('input.rename').getAttribute('aria-label');
+  assert.equal(label({ t }), 'Group name');
+  assert.equal(label({}), 'Group name', 'the built-in English agrees');
+  assert.equal(messages.renameGroup.message, 'Rename');
+});
+
+test('a group being renamed shows a text field in place of the header button', () => {
+  const { c, ids, unread } = fixture();
+  const root = draw(c, unread, {}, null, { renaming: { id: ids.acme, value: 'Acme Ltd' } });
+  const header = root.querySelector(`.section-header[data-section-id="${ids.acme}"]`);
+  assert.equal(header.localName, 'div', 'a field can\'t live in a button');
+  assert.equal(header.querySelector('input.rename').value, 'Acme Ltd');
+  assert.equal(root.querySelectorAll('.rename').length, 1);
+  assert.equal(root.querySelector(`.section-header[data-section-id="${ids.globex}"]`).localName, 'button');
+});
+
+test('a group header shows its unread badge only while folded, and the label always has the total', () => {
+  const { c, ids, unread } = fixture();
+  const open = draw(c, unread).querySelector(`.section-header[data-section-id="${ids.acme}"]`);
+  assert.equal(open.querySelector('.badge'), null);
+  assert.match(open.getAttribute('aria-label'), /15 unread|unread/);
+  const folded = draw(c, unread, { collapsed: { [ids.acme]: true } }).querySelector(`.section-header[data-section-id="${ids.acme}"]`);
+  assert.ok(folded.querySelector('.badge'));
+  assert.equal(folded.getAttribute('aria-label'), open.getAttribute('aria-label'));
+});
+
+test('an empty group shows a dashed add-service tile with the group in its tooltip, and no "no services" text', () => {
+  const { c, ids, unread } = fixture();
+  const empty = addSection(c, { workspaceId: ids.ws, name: 'Empty', tag: 'EMP', colour: '#805ad5' });
+  const t = (k, subs = []) => `«${k}${subs.join(',')}»`;
+  const root = draw(empty.config, unread, {}, null, { t });
+  const tile = root.querySelector(`.section[data-section-id="${empty.id}"] .services .add-service`);
+  assert.ok(tile);
+  assert.equal(tile.title, '«addServiceToEmpty»');
+  assert.equal(tile.getAttribute('aria-label'), '«addServiceToEmpty»');
+  assert.equal(tile.dataset.sectionId, empty.id);
+  assert.equal(tile.querySelector('.label').textContent, '«addServiceShort»', 'the short label is there for wide sidebars; CSS shows it when it fits');
+  assert.equal(root.querySelectorAll('.add-service').length, 1, 'only the empty group has one');
+  assert.equal(root.querySelector('.notice'), null);
+  const folded = draw(empty.config, unread, { collapsed: { [empty.id]: true } });
+  assert.equal(folded.querySelector('.add-service'), null, 'a folded group shows nothing');
 });

@@ -11,7 +11,8 @@
  * Section   = {id, workspaceId, name, tag, colour, order, muted, notificationsEnabled}
  * Service   = {id, sectionId, name, type, url, mark, iconRef, order, muted, notificationsEnabled, extraIdps}
  * LocalState (per device, not synced) =
- *   {sidebarWidth, collapsed: {[sectionId]: bool}, currentWorkspaceId, lastServiceByWorkspace: {[wsId]: serviceId}}
+ *   {collapsed: {[sectionId]: bool}, currentWorkspaceId, lastServiceByWorkspace: {[wsId]: serviceId},
+ *    iconSize, colourScheme, serviceScheme: {[serviceId]: 'system'|'light'|'dark'}}
  */
 
 export const CONFIG_VERSION = 1;
@@ -39,7 +40,7 @@ export function createEmptyConfig() {
 }
 
 /** Sidebar icon size, per computer (local state, not synced). */
-export const ICON_SIZE = { min: 24, max: 56, step: 2, default: 34 };
+export const ICON_SIZE = { min: 32, max: 56, step: 2, default: 44 };
 
 /** The local state's icon size, brought into range and onto a 2 px step. */
 export function iconSize(local) {
@@ -49,8 +50,54 @@ export function iconSize(local) {
   return Math.min(ICON_SIZE.max, Math.max(ICON_SIZE.min, stepped));
 }
 
+/**
+ * Colour scheme, per computer (local state, not synced). `colourScheme` is the
+ * global choice; `serviceScheme` maps a service id to its own choice, where a
+ * missing entry means "use Foyer's setting".
+ */
+export const SCHEMES = ['system', 'light', 'dark'];
+
+/** The global choice: 'system' (the default), 'light' or 'dark'. */
+export function colourScheme(local) {
+  return SCHEMES.includes(local?.colourScheme) ? local.colourScheme : 'system';
+}
+
+/** A service's own choice: 'follow' (Foyer's setting, the default), 'system', 'light' or 'dark'. */
+export function serviceScheme(local, serviceId) {
+  const own = local?.serviceScheme?.[serviceId];
+  return SCHEMES.includes(own) ? own : 'follow';
+}
+
+/** The choice that applies to a service's page (or to the global surfaces, with no service). */
+export function effectiveScheme(local, serviceId = null) {
+  const own = serviceId ? serviceScheme(local, serviceId) : 'follow';
+  return own === 'follow' ? colourScheme(local) : own;
+}
+
+/**
+ * A choice made concrete: 'light' or 'dark' stay as they are, and 'system'
+ * becomes the desktop's scheme when the host has reported it, else stays
+ * 'system' (Firefox decides).
+ */
+export function resolveScheme(choice, systemScheme) {
+  if (choice !== 'system') return choice;
+  return systemScheme === 'light' || systemScheme === 'dark' ? systemScheme : 'system';
+}
+
+/** The local state without per-service choices for services that no longer exist. */
+export function pruneServiceSchemes(local, config) {
+  const own = local?.serviceScheme;
+  if (!own) return local;
+  const ids = new Set(config.services.map((s) => s.id));
+  const kept = Object.fromEntries(Object.entries(own).filter(([id]) => ids.has(id)));
+  return Object.keys(kept).length === Object.keys(own).length ? local : { ...local, serviceScheme: kept };
+}
+
 export function createLocalState(config) {
-  return { sidebarWidth: 64, collapsed: {}, currentWorkspaceId: config.workspaces[0]?.id ?? null, lastServiceByWorkspace: {}, iconSize: ICON_SIZE.default };
+  return {
+    collapsed: {}, currentWorkspaceId: config.workspaces[0]?.id ?? null, lastServiceByWorkspace: {},
+    iconSize: ICON_SIZE.default, colourScheme: 'system', serviceScheme: {},
+  };
 }
 
 export function workspacesVisible(config) {

@@ -5,12 +5,6 @@
   "extDescription": {
     "message": "Your messaging and email services, grouped by client, in one sidebar."
   },
-  "hideToTray": {
-    "message": "Hide to tray"
-  },
-  "hideRefused": {
-    "message": "There is no tray icon to bring Foyer back from, so it stays open."
-  },
   "pageTools": {
     "message": "Page tools"
   },
@@ -45,9 +39,6 @@
   },
   "workspaces": {
     "message": "Workspaces"
-  },
-  "emptySidebar": {
-    "message": "No services yet. Open Settings to add some."
   },
   "settingsTitle": {
     "message": "Foyer settings"
@@ -377,6 +368,63 @@
   },
   "copyFailed": {
     "message": "The address couldn't be copied."
+  },
+  "foldGroup": {
+    "message": "Fold $NAME$",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "unfoldGroup": {
+    "message": "Unfold $NAME$",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "addServiceTo": {
+    "message": "Add a service to $NAME$",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "addServiceShort": {
+    "message": "Add service"
+  },
+  "newGroup": {
+    "message": "New group"
+  },
+  "newGroupName": {
+    "message": "New group"
+  },
+  "renameGroup": {
+    "message": "Rename"
+  },
+  "groupNameField": {
+    "message": "Group name"
+  },
+  "addServiceToGroup": {
+    "message": "Add a service to this group"
+  },
+  "groupSettings": {
+    "message": "Group settings"
+  },
+  "groupNameEmpty": {
+    "message": "A group needs a name, so the old one stays."
+  },
+  "colourScheme": {
+    "message": "Colour scheme"
+  },
+  "serviceColourScheme": {
+    "message": "Colour scheme for this service"
+  },
+  "schemeSystem": {
+    "message": "System"
+  },
+  "schemeLight": {
+    "message": "Light"
+  },
+  "schemeDark": {
+    "message": "Dark"
+  },
+  "schemeFollow": {
+    "message": "Use Foyer's setting"
+  },
+  "schemeHint": {
+    "message": "Applies on this computer only. A service's page changes colour only if its site supports light and dark."
   },
   "iconSize": {
     "message": "Icon size"

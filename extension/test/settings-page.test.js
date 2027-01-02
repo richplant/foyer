@@ -7,9 +7,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { pageHtml } from './page-html.js';
 import { createEmptyConfig, createLocalState } from '../lib/config.js';
 
-const html = readFileSync(new URL('../settings/settings.html', import.meta.url), 'utf8').replace(/<script[^>]*><\/script>/g, '');
+const html = pageHtml('settings/settings.html');
 const messages = JSON.parse(readFileSync(new URL('../_locales/en/messages.json', import.meta.url), 'utf8'));
 
 // One test: settings.js loads once per process, so every check shares one page.
@@ -40,7 +41,7 @@ test('the icon size slider saves locally, and controls keep keyboard focus acros
   for (let i = 0; i < 20; i += 1) await new Promise((r) => setImmediate(r));
   const slider = document.querySelector('input[type=range][name=iconSize]');
   assert.ok(slider, 'a slider named iconSize');
-  assert.equal([slider.min, slider.max, slider.step, slider.value].join(' '), '24 56 2 40');
+  assert.equal([slider.min, slider.max, slider.step, slider.value].join(' '), '32 56 2 40');
   assert.equal(slider.labels[0]?.textContent.includes(messages.iconSize.message), true);
   slider.value = '48';
   slider.dispatchEvent(new dom.window.Event('input'));

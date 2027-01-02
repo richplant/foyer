@@ -813,12 +813,63 @@ test('colour scheme: with no report from the host, the pages use the desktop sch
   assert.equal((await ask(b, { type: 'getState' })).systemScheme, 'light', 'the host stays authoritative');
 });
 
-test('colour scheme: an override already in place at start-up is not mistaken for the desktop', async () => {
+/** Like desktopMedia, but the desktop can change while Foyer runs, and change listeners are told (as Firefox does). */
+function liveDesktopMedia(b, desktop) {
+  const listeners = new Set();
+  const media = () => ({
+    get matches() { return (b.browserSettings.overrideContentColorScheme.value === 'system' ? desktop : b.browserSettings.overrideContentColorScheme.value) === 'dark'; },
+    addEventListener: (type, f) => { if (type === 'change') listeners.add(f); },
+  });
+  media.setDesktop = (value) => { desktop = value; for (const f of listeners) f(); };
+  return media;
+}
+
+test('colour scheme: an override left from an earlier run is cleared at start-up, so the desktop is still read', async () => {
   const b = createFakeBrowser();
   const { config } = fixture();
   b.browserSettings.overrideContentColorScheme.value = 'dark';
   await boot(b, config, { matchMedia: desktopMedia(b, 'light') });
-  assert.equal((await ask(b, { type: 'getState' })).systemScheme, null);
+  assert.equal((await ask(b, { type: 'getState' })).systemScheme, 'light', 'the desktop, not the leftover override');
+});
+
+test('colour scheme: a desktop change while Foyer runs reaches the pages without a host report', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const media = liveDesktopMedia(b, 'light');
+  const app = await boot(b, config, { matchMedia: media });
+  assert.equal((await ask(b, { type: 'getState' })).systemScheme, 'light');
+  media.setDesktop('dark');
+  await app.idle();
+  await new Promise((r) => setImmediate(r));
+  assert.equal((await ask(b, { type: 'getState' })).systemScheme, 'dark');
+  // While the shown service forces a scheme, the page query reads back that choice: it must not pass for the desktop.
+  await app.setLocal({ serviceScheme: { [ids.A]: 'light' } });
+  await app.switchTo(ids.A);
+  await app.idle();
+  media.setDesktop('dark');
+  await new Promise((r) => setImmediate(r));
+  assert.equal((await ask(b, { type: 'getState' })).systemScheme, 'dark', 'the forced light is not taken for the desktop');
+});
+
+test('colour scheme: a page colour query without change events is still read at start-up', async () => {
+  const b = createFakeBrowser();
+  const { config } = fixture();
+  await boot(b, config, { matchMedia: desktopMedia(b, 'dark') });
+  assert.equal((await ask(b, { type: 'getState' })).systemScheme, 'dark');
+});
+
+test('colour scheme: a page colour query that throws at start-up only loses the fallback, not the start', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const logged = [];
+  const app = await boot(b, config, { matchMedia: () => { throw new Error('no media queries here'); }, log: (...a) => logged.push(a) });
+  assert.equal((await ask(b, { type: 'getState' })).systemScheme, null, 'no scheme is guessed');
+  await app.switchTo(ids.A);
+  await app.idle();
+  assert.equal(b.browserSettings.overrideContentColorScheme.value, 'system', 'start-up went on and the shown service is still handled');
+  await app.setLocal({ serviceScheme: { [ids.A]: 'dark' } });
+  assert.equal(overrides(b).at(-1), 'dark', 'and its own choice is still applied');
+  assert.ok(logged.some(([m]) => /colour scheme/.test(m)), 'the failure is logged');
 });
 
 test('colour scheme: a change in Settings is applied at once to the shown service', async () => {

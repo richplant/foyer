@@ -37,22 +37,43 @@ export function createScheme(browser, { log = console.warn, matchMedia = null } 
   }
 
   /**
-   * The desktop's scheme as this page sees it, or null when that can't be trusted. Only while
-   * the page override is 'system' does prefers-color-scheme mean the desktop; after any other
-   * override (ours now, or one left from an earlier run) it would read back our own choice.
+   * The desktop's scheme as this page sees it, or null when that can't be known. Only while the
+   * page override is 'system' does prefers-color-scheme mean the desktop; under a service's own
+   * choice it would read back that choice, so it is not read then. An override left from an
+   * earlier run (seen before our first apply) is cleared first, since nothing of ours depends on it.
    */
   async function detect() {
     if (!matchMedia) return null;
     if (content === null) {
       try {
-        if ((await browser.browserSettings.overrideContentColorScheme.get({})).value !== 'system') return null;
+        if ((await browser.browserSettings.overrideContentColorScheme.get({})).value !== 'system') {
+          await browser.browserSettings.overrideContentColorScheme.set({ value: 'system' });
+        }
+        content = 'system';
       } catch (e) {
         log('foyer: reading the page colour scheme failed', e);
         return null;
       }
     } else if (content !== 'system') return null;
-    return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    try {
+      return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    } catch (e) {
+      log('foyer: reading the desktop colour scheme failed', e);
+      return null;
+    }
   }
 
-  return { apply, detect };
+  /**
+   * Calls `onChange` whenever the page colour query may have changed: a desktop change, or one of
+   * our own overrides. The caller re-reads through detect(), which knows which of the two it is.
+   */
+  function watch(onChange) {
+    try {
+      matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => onChange());
+    } catch (e) {
+      log('foyer: watching the desktop colour scheme failed', e);
+    }
+  }
+
+  return { apply, detect, watch };
 }

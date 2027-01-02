@@ -5,6 +5,7 @@ name: Publish to Pages
 # - repo/, a signed Flatpak repository with Foyer built from the release tag,
 #   and foyer.flatpakref / foyer.flatpakrepo to install it. Firefox itself is
 #   extra data, downloaded from Mozilla at install time.
+# - screenshots/main.png, the release's screenshot, which the metainfo links to.
 # Runs on the default branch, which the github-pages and flatpak-repo
 # environments allow.
 
@@ -148,6 +149,18 @@ jobs:
             fi
           done
           echo "::warning::The Flatpak build failed and no earlier repository was found; publishing updates.json only"
+      # The metainfo's screenshot address: the image as released, not as it is on main today.
+      - name: Publish the released screenshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.tag.outputs.tag }}
+        run: |
+          mkdir -p site/screenshots
+          if ! gh api -H "Accept: application/vnd.github.raw" "repos/$REPO/contents/packaging/screenshots/main.png?ref=$TAG" > site/screenshots/main.png; then
+            rm -f site/screenshots/main.png
+            echo "::warning::$TAG has no packaging/screenshots/main.png; the screenshot address will not resolve"
+          fi
       - name: Build updates.json and the Flatpak install files
         env:
           GH_TOKEN: ${{ github.token }}

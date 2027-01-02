@@ -42,7 +42,7 @@
   <screenshots>
     <screenshot type="default">
       <caption>Services grouped into sections, one per client</caption>
-      <image>https://raw.githubusercontent.com/richplant/foyer/main/packaging/screenshots/main.png</image>
+      <image>https://richplant.github.io/foyer/screenshots/main.png</image>
     </screenshot>
   </screenshots>
   <branding>
@@ -62,6 +62,12 @@
     <display_length compare="ge">768</display_length>
   </requires>
   <releases>
+    <release version="0.3.0" date="2027-01-02">
+      <description>
+        <p>Dark mode: choose System, Light or Dark for Foyer in Settings, and give any service its own choice. With System, Foyer follows the desktop as it changes.</p>
+        <p>Groups can be folded, renamed and added from the sidebar. Icons are larger by default, and the sidebar's toolbar and labels fit narrow widths. The page area has square corners, which suit tiled windows.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2027-01-01">
       <description>
         <p>Each service shows its site's own icon, taken from the sharpest one the site offers. Icon size can be set in Settings. Keyboard focus stays put in Settings.</p>

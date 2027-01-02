@@ -767,6 +767,27 @@ test('colour scheme: a service set to System follows the desktop, not the window
   assert.equal((await ask(b, { type: 'getState' })).systemScheme, 'dark');
 });
 
+test('colour scheme: quick switches apply in order, and the last shown service wins', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const app = await boot(b, config);
+  await app.setLocal({ serviceScheme: { [ids.A]: 'dark', [ids.B]: 'light' } });
+  const realQuery = b.tabs.query;
+  const held = []; // each tab query answers with what was active when it was asked, but only when released
+  b.tabs.query = (q) => { const answer = realQuery(q); return new Promise((resolve) => held.push(() => resolve(answer))); };
+  const tick = () => new Promise((r) => setImmediate(r));
+  await b.tabs.update(tabOf(app, ids.A), { active: true });
+  const first = app.setLocal({ colourScheme: 'system' });
+  for (let i = 0; i < 10; i += 1) await tick();
+  await b.tabs.update(tabOf(app, ids.B), { active: true });
+  const second = app.setLocal({ colourScheme: 'system' });
+  for (let i = 0; i < 10; i += 1) await tick();
+  // Answer the newest question first, as a slow first query would allow, until nothing is left waiting.
+  for (let i = 0; i < 20; i += 1) { held.pop()?.(); await tick(); }
+  await Promise.all([first, second]);
+  assert.equal(overrides(b).at(-1), 'light', 'the service that is shown decides, whatever order the answers came in');
+});
+
 test('colour scheme: a change in Settings is applied at once to the shown service', async () => {
   const b = createFakeBrowser();
   const { config, ids } = fixture();

@@ -162,11 +162,20 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     if ('colourScheme' in patch || 'serviceScheme' in patch) await applySchemes();
   }
 
-  /** The window follows the global choice; pages follow the shown service's (its own, else the global). */
-  async function applySchemes() {
-    if (!state.local) return;
-    const id = await activeServiceId();
-    await scheme.apply({ chrome: colourScheme(state.local), content: resolveScheme(effectiveScheme(state.local, id), state.systemScheme) });
+  /**
+   * The window follows the global choice; pages follow the shown service's (its own, else the global).
+   * One at a time, and the shown service is looked up inside the step, right before it is applied:
+   * two quick switches can't finish out of order and leave the earlier service's choice set.
+   */
+  let schemeChain = Promise.resolve();
+  function applySchemes() {
+    const run = schemeChain.then(async () => {
+      if (!state.local) return;
+      const id = await activeServiceId();
+      await scheme.apply({ chrome: colourScheme(state.local), content: resolveScheme(effectiveScheme(state.local, id), state.systemScheme) });
+    });
+    schemeChain = run.catch(() => {});
+    return run;
   }
 
   /** `queued`: the caller is itself a queued task, so it reconciles directly (enqueuing would wait on itself). */

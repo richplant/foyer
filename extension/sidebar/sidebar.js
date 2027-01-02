@@ -5,8 +5,9 @@
 /** Wires the sidebar's events to the background. Drawing is in render.js. */
 import { render, currentWorkspaceId } from './render.js';
 import { el } from '../lib/dom.js';
+import { applyPageScheme } from '../lib/pagescheme.js';
 import { applyDrop } from './drop.js';
-import { updateEntity, colourScheme, resolveScheme } from '../lib/config.js';
+import { updateEntity } from '../lib/config.js';
 import { focusKey, findByKey, latestOnly, renamedTo } from './view.js';
 
 const root = document.getElementById('root');
@@ -51,17 +52,6 @@ function say(text, { sticky = false } = {}) {
   }, 50);
 }
 
-/**
- * The global colour scheme, applied here because Firefox's override for the shown
- * service also changes prefers-color-scheme in this page. Unknown ('system' with no
- * report from the host): no attribute, so the page follows prefers-color-scheme.
- */
-function applyScheme() {
-  const scheme = resolveScheme(colourScheme(view.local), view.systemScheme);
-  if (scheme === 'light' || scheme === 'dark') document.documentElement.dataset.scheme = scheme;
-  else delete document.documentElement.dataset.scheme;
-}
-
 function drawView() {
   if (renaming && !view.config.sections.some((x) => x.id === renaming.id)) renaming = null; // the group went away meanwhile
   redrawing = true; // replacing the field fires a blur that is not the user leaving it
@@ -93,7 +83,7 @@ async function refresh() {
   clearTimeout(retryTimer);
   if (notReady) { notReady = false; say(''); }
   view = next;
-  applyScheme();
+  applyPageScheme(document.documentElement, view);
   // A redraw replaces every control: keep focus and an open page-tools list where they were.
   const focused = focusKey(document.activeElement);
   const menuOpen = root.querySelector('.menu') && !root.querySelector('.menu').hidden;

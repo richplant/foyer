@@ -8,9 +8,10 @@
  * background says something changed.
  */
 import {
-  addWorkspace, addSection, addService, updateEntity, removeEntity, moveSection, moveService, newId, validateConfig, iconSize, ICON_SIZE, SCHEMES, colourScheme, serviceScheme, resolveScheme,
+  addWorkspace, addSection, addService, updateEntity, removeEntity, moveSection, moveService, newId, validateConfig, iconSize, ICON_SIZE, SCHEMES, colourScheme, serviceScheme,
 } from '../lib/config.js';
 import { el } from '../lib/dom.js';
+import { applyPageScheme } from '../lib/pagescheme.js';
 import { tileColour } from '../lib/tiles.js';
 import { getRule, allRules } from '../lib/unread.js';
 import { CATALOGUE, serviceUrl, defaultTag, exportConfig, iconNote, moveBy } from './model.js';
@@ -387,13 +388,6 @@ function draw() {
   else drawSettings();
 }
 
-/** The global colour scheme, applied here because Firefox's override for the shown service also changes prefers-color-scheme in this page. */
-function applyScheme() {
-  const scheme = resolveScheme(colourScheme(view.local), view.systemScheme);
-  if (scheme === 'light' || scheme === 'dark') document.documentElement.dataset.scheme = scheme;
-  else delete document.documentElement.dataset.scheme;
-}
-
 /**
  * Where the sidebar sent us: a new group (created here, its name field focused so it can be named),
  * a group's settings, or the form that adds a service to a group. Taken once, so a reload doesn't repeat it.
@@ -413,7 +407,7 @@ async function goToTarget(target) {
 
 async function refresh({ focus = null } = {}) {
   view = await send({ type: 'getState' });
-  applyScheme();
+  applyPageScheme(document.documentElement, view);
   const pending = (focus || window.location.hash === '#firstrun') ? null : await send({ type: 'takeSettingsTarget' });
   // Don't redraw under the user's cursor while they are typing in a field (unless the sidebar sent us somewhere).
   const active = document.activeElement;

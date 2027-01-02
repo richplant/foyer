@@ -27,9 +27,9 @@ function fixture() {
 
 const noTimers = { setTimeout: () => 0 };
 
-async function boot(b, config) {
+async function boot(b, config, options = {}) {
   if (config) await b.storage.sync.set(packConfig(config, {}).items);
-  const app = createApp(b, { timers: noTimers, log: () => {} });
+  const app = createApp(b, { timers: noTimers, log: () => {}, ...options });
   app.start();
   await app.ready;
   await app.idle();
@@ -818,16 +818,12 @@ test('settings target: the sidebar sends the Settings page to a group, once', as
 test('settings target: a target nobody takes soon goes stale, and a failed open drops it', async () => {
   const b = createFakeBrowser();
   const { config } = fixture();
-  await boot(b, config);
+  let clock = 1_000_000;
+  await boot(b, config, { now: () => clock });
   const target = { kind: 'newSection', workspaceId: config.workspaces[0].id };
-  const realNow = Date.now;
-  try {
-    let now = realNow();
-    Date.now = () => now;
-    await ask(b, { type: 'openSettings', target });
-    now += 11_000;
-    assert.equal(await ask(b, { type: 'takeSettingsTarget' }), null, 'a Settings visit long after the click does not act on it');
-  } finally { Date.now = realNow; }
+  await ask(b, { type: 'openSettings', target });
+  clock += 11_000;
+  assert.equal(await ask(b, { type: 'takeSettingsTarget' }), null, 'a Settings visit long after the click does not act on it');
   b.runtime.openOptionsPage = async () => { throw new Error('no options page'); };
   await assert.rejects(ask(b, { type: 'openSettings', target }));
   b.runtime.openOptionsPage = async () => {};

@@ -305,7 +305,7 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
       case 'openSettings': {
         // The Settings page picks the target up (takeSettingsTarget) once it is open: it may be loading, or already showing.
         const { kind, workspaceId, sectionId, id } = msg.target ?? {};
-        if (['newSection', 'section', 'addService'].includes(kind)) state.settingsTarget = { kind, workspaceId, sectionId, id, at: Date.now() };
+        if (['newSection', 'section', 'addService'].includes(kind)) state.settingsTarget = { kind, workspaceId, sectionId, id, at: now() };
         try {
           await browser.runtime.openOptionsPage();
         } catch (e) {
@@ -320,7 +320,7 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
         // take it) must not create a group on some later, ordinary visit.
         const target = state.settingsTarget;
         state.settingsTarget = null;
-        if (!target || Date.now() - target.at > SETTINGS_TARGET_TTL_MS) return null;
+        if (!target || now() - target.at > SETTINGS_TARGET_TTL_MS) return null;
         const { at, ...rest } = target;
         return rest;
       }

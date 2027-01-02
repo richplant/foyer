@@ -117,7 +117,7 @@ test('icon size is kept to 32–56 px in 2 px steps, 44 px by default', () => {
   assert.equal(iconSize({ iconSize: 41 }), 42);
   assert.equal(iconSize({ iconSize: 48 }), 48);
   assert.equal(createLocalState(createEmptyConfig()).iconSize, 44);
-  assert.equal(createLocalState(createEmptyConfig()).sidebarWidth, 76);
+  assert.equal('sidebarWidth' in createLocalState(createEmptyConfig()), false, 'Firefox keeps the sidebar width itself');
 });
 
 test('the global colour scheme is system, light or dark, and system by default', () => {

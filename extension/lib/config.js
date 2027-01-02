@@ -11,7 +11,7 @@
  * Section   = {id, workspaceId, name, tag, colour, order, muted, notificationsEnabled}
  * Service   = {id, sectionId, name, type, url, mark, iconRef, order, muted, notificationsEnabled, extraIdps}
  * LocalState (per device, not synced) =
- *   {sidebarWidth, collapsed: {[sectionId]: bool}, currentWorkspaceId, lastServiceByWorkspace: {[wsId]: serviceId},
+ *   {collapsed: {[sectionId]: bool}, currentWorkspaceId, lastServiceByWorkspace: {[wsId]: serviceId},
  *    iconSize, colourScheme, serviceScheme: {[serviceId]: 'system'|'light'|'dark'}}
  */
 
@@ -93,16 +93,9 @@ export function pruneServiceSchemes(local, config) {
   return Object.keys(kept).length === Object.keys(own).length ? local : { ...local, serviceScheme: kept };
 }
 
-/**
- * A starting sidebar width that fits one default-size tile (44 px) in grid mode: the section's 8 px
- * padding, 3 px border and 7 px indent on the left, 8 px on the right, so 70 px, plus 6 px to spare.
- * Well over the 64 px rail threshold.
- */
-export const SIDEBAR_WIDTH = 76;
-
 export function createLocalState(config) {
   return {
-    sidebarWidth: SIDEBAR_WIDTH, collapsed: {}, currentWorkspaceId: config.workspaces[0]?.id ?? null, lastServiceByWorkspace: {},
+    collapsed: {}, currentWorkspaceId: config.workspaces[0]?.id ?? null, lastServiceByWorkspace: {},
     iconSize: ICON_SIZE.default, colourScheme: 'system', serviceScheme: {},
   };
 }

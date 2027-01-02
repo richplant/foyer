@@ -7,10 +7,11 @@ import { test, mock, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { pageHtml } from './page-html.js';
 import { createEmptyConfig, createLocalState, addSection, addService } from '../lib/config.js';
 import { computeTotals } from '../lib/totals.js';
 
-const html = readFileSync(new URL('../sidebar/sidebar.html', import.meta.url), 'utf8').replace(/<script[^>]*><\/script>/, '');
+const html = pageHtml('sidebar/sidebar.html');
 const messages = JSON.parse(readFileSync(new URL('../_locales/en/messages.json', import.meta.url), 'utf8'));
 let loads = 0;
 

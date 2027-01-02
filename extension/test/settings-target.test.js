@@ -7,9 +7,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { pageHtml } from './page-html.js';
 import { createEmptyConfig, createLocalState, addSection } from '../lib/config.js';
 
-const html = readFileSync(new URL('../settings/settings.html', import.meta.url), 'utf8').replace(/<script[^>]*><\/script>/g, '');
+const html = pageHtml('settings/settings.html');
 const messages = JSON.parse(readFileSync(new URL('../_locales/en/messages.json', import.meta.url), 'utf8'));
 const settle = async () => { for (let i = 0; i < 25; i += 1) await new Promise((r) => setImmediate(r)); };
 

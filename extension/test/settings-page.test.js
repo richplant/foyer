@@ -7,9 +7,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { pageHtml } from './page-html.js';
 import { createEmptyConfig, createLocalState } from '../lib/config.js';
 
-const html = readFileSync(new URL('../settings/settings.html', import.meta.url), 'utf8').replace(/<script[^>]*><\/script>/g, '');
+const html = pageHtml('settings/settings.html');
 const messages = JSON.parse(readFileSync(new URL('../_locales/en/messages.json', import.meta.url), 'utf8'));
 
 // One test: settings.js loads once per process, so every check shares one page.

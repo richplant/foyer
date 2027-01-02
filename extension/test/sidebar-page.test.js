@@ -312,3 +312,13 @@ test('a folded group\'s unread badge never sits on top of its tag chip', () => {
   for (const r of rules) assert.doesNotMatch(r, /position:\s*absolute/);
   assert.equal(css.match(/\.section\.collapsed \.section-header \{ flex-wrap: wrap;/g)?.length, 2);
 });
+
+test('the sidebar stylesheet\'s braces balance, so no rule is silently dropped', () => {
+  const css = readFileSync(new URL('../sidebar/sidebar.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  let depth = 0;
+  for (const c of css) {
+    if (c === '{') depth += 1;
+    if (c === '}') { depth -= 1; assert.ok(depth >= 0, 'a closing brace with nothing open'); }
+  }
+  assert.equal(depth, 0);
+});

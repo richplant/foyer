@@ -105,7 +105,6 @@ button.section-header:hover { background: var(--line); }
   .section.collapsed .section-header .name { display: none; }
   .section.collapsed .section-header .tag { display: inline-block; }
 }
-}
 
 /* One row: the profile's userChrome.css docks Firefox's two buttons in the left half of this row (same
  * breakpoint, 140 px, on #sidebar-box), so this row keeps to the right half. Each half spaces its two

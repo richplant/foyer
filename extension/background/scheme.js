@@ -12,7 +12,7 @@
  *    global choice themselves (see lib/config.js and the pages' data-scheme).
  * Calls are made only when a value changes.
  */
-export function createScheme(browser, { log = console.warn } = {}) {
+export function createScheme(browser, { log = console.warn, matchMedia = null } = {}) {
   let chrome = 'system'; // what Firefox has now: a fresh start has no theme from us
   let content = null;
 
@@ -36,5 +36,23 @@ export function createScheme(browser, { log = console.warn } = {}) {
     }
   }
 
-  return { apply };
+  /**
+   * The desktop's scheme as this page sees it, or null when that can't be trusted. Only while
+   * the page override is 'system' does prefers-color-scheme mean the desktop; after any other
+   * override (ours now, or one left from an earlier run) it would read back our own choice.
+   */
+  async function detect() {
+    if (!matchMedia) return null;
+    if (content === null) {
+      try {
+        if ((await browser.browserSettings.overrideContentColorScheme.get({})).value !== 'system') return null;
+      } catch (e) {
+        log('foyer: reading the page colour scheme failed', e);
+        return null;
+      }
+    } else if (content !== 'system') return null;
+    return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+
+  return { apply, detect };
 }

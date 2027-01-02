@@ -24,7 +24,7 @@ import { siteOf, iconPageAllowed } from '../lib/links.js';
 const STALE_ALARM = 'foyer-stale';
 const SETTINGS_TARGET_TTL_MS = 10_000; // how long a Settings target waits for the page to pick it up
 
-export function createApp(browser, { timers = globalThis, now = () => Date.now(), log = console.warn, fetch = globalThis.fetch?.bind(globalThis) } = {}) {
+export function createApp(browser, { timers = globalThis, now = () => Date.now(), log = console.warn, fetch = globalThis.fetch?.bind(globalThis), matchMedia = globalThis.matchMedia?.bind(globalThis) } = {}) {
   const siteIcons = createSiteIcons(browser, { fetch, log });
   const state = {
     config: null, icons: {}, items: {}, local: null, mapping: {}, complete: false, rejected: false,
@@ -32,7 +32,7 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     revision: crypto.getRandomValues(new Uint32Array(1))[0] * 1024,
     unread: {}, lastSignalAt: {}, baselined: new Set(), trayAvailable: null, startedAt: now(),
     settingsTarget: null, // where the Settings page should go when it opens: a new group, or a group's settings or add-service form
-    dock: false, systemScheme: null, // what the host last said: the dock capability and the desktop's scheme
+    dock: false, systemScheme: null, detectedScheme: null, // what the host last said: the dock capability and the desktop's scheme
   };
   let queue = Promise.resolve();
   let resolveReady;
@@ -67,7 +67,7 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     return id ? serviceById(id) : null;
   };
 
-  const scheme = createScheme(browser, { log });
+  const scheme = createScheme(browser, { log, matchMedia });
   const native = createNative(browser, { onMessage: onHostMessage, timers, log });
   const window = createWindowControl(browser, { trayAvailable: () => state.trayAvailable, sendHost: native.send, log });
   const navigation = createNavigation(browser, {
@@ -171,6 +171,7 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
   function applySchemes() {
     const run = schemeChain.then(async () => {
       if (!state.local) return;
+      state.detectedScheme = (await scheme.detect()) ?? state.detectedScheme;
       const id = await activeServiceId();
       await scheme.apply({ chrome: colourScheme(state.local), content: resolveScheme(effectiveScheme(state.local, id), state.systemScheme) });
     });
@@ -314,7 +315,7 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
     await ready;
     switch (msg?.type) {
       case 'getState':
-        return { autostart: Boolean((await browser.storage.local.get('autostart')).autostart), activeServiceId: await activeServiceId(), config: state.config, icons: state.icons, local: state.local, totals: totals(), workspacesVisible: workspacesVisible(state.config), trayAvailable: state.trayAvailable, dock: state.dock, systemScheme: state.systemScheme, revision: state.revision, siteIcons: siteIcons.all() };
+        return { autostart: Boolean((await browser.storage.local.get('autostart')).autostart), activeServiceId: await activeServiceId(), config: state.config, icons: state.icons, local: state.local, totals: totals(), workspacesVisible: workspacesVisible(state.config), trayAvailable: state.trayAvailable, dock: state.dock, systemScheme: state.systemScheme ?? state.detectedScheme, revision: state.revision, siteIcons: siteIcons.all() };
       case 'switchTo': return switchTo(msg.serviceId);
       case 'openSettings': {
         // The Settings page picks the target up (takeSettingsTarget) once it is open: it may be loading, or already showing.
@@ -385,6 +386,7 @@ export function createApp(browser, { timers = globalThis, now = () => Date.now()
 
     enqueue(async () => {
       try {
+        state.detectedScheme = await scheme.detect(); // before anything sets an override
         await navigation.init();
         await siteIcons.load();
         const { local } = await browser.storage.local.get('local');

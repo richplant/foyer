@@ -726,6 +726,7 @@ const ask = async (b, message) => {
   const [answer] = b.runtime.onMessage.fire(message, { id: b.runtime.id, url: b.runtime.getURL('sidebar/sidebar.html') });
   return answer;
 };
+const settled = () => new Promise((r) => setImmediate(r)); // the scheme is applied after the queue is idle
 const overrides = (b) => b.browserSettings.overrideContentColorScheme.calls.map((c) => c.value);
 
 test('colour scheme: the window follows the global choice, pages follow the shown service', async () => {
@@ -736,14 +737,17 @@ test('colour scheme: the window follows the global choice, pages follow the show
   await app.setLocal({ colourScheme: 'dark', serviceScheme: { [ids.B]: 'light' } });
   await app.switchTo(ids.A);
   await app.idle();
+  await settled();
   assert.deepEqual(b.theme.calls, [{ update: { colors: {}, properties: { color_scheme: 'dark' } } }]);
   assert.equal(overrides(b).at(-1), 'dark', 'a service that follows Foyer gets the global choice');
   await app.switchTo(ids.B);
   await app.idle();
+  await settled();
   assert.equal(overrides(b).at(-1), 'light', 'a service with its own choice gets it');
   assert.equal(b.theme.calls.length, 1, 'the window keeps the global choice');
   await app.switchTo(ids.C);
   await app.idle();
+  await settled();
   assert.equal(overrides(b).at(-1), 'dark');
   await app.setLocal({ colourScheme: 'system' });
   assert.deepEqual(b.theme.calls.at(-1), { reset: true });
@@ -786,6 +790,35 @@ test('colour scheme: quick switches apply in order, and the last shown service w
   for (let i = 0; i < 20; i += 1) { held.pop()?.(); await tick(); }
   await Promise.all([first, second]);
   assert.equal(overrides(b).at(-1), 'light', 'the service that is shown decides, whatever order the answers came in');
+});
+
+/** A page's matchMedia the way Firefox answers it: the override changes prefers-color-scheme, so a taint is visible. */
+const desktopMedia = (b, desktop) => () => ({ matches: (b.browserSettings.overrideContentColorScheme.value === 'system' ? desktop : b.browserSettings.overrideContentColorScheme.value) === 'dark' });
+
+test('colour scheme: with no report from the host, the pages use the desktop scheme read before any override', async () => {
+  const b = createFakeBrowser();
+  const { config, ids } = fixture();
+  const app = await boot(b, config, { matchMedia: desktopMedia(b, 'dark') });
+  assert.equal((await ask(b, { type: 'getState' })).systemScheme, 'dark', 'a concrete scheme for Foyer\'s own pages');
+  await app.setLocal({ serviceScheme: { [ids.A]: 'light' } });
+  await app.switchTo(ids.A);
+  await app.idle();
+  assert.equal(overrides(b).at(-1), 'light');
+  assert.equal((await ask(b, { type: 'getState' })).systemScheme, 'dark', 'the service\'s override does not flip the pages');
+  await app.switchTo(ids.B);
+  await app.idle();
+  assert.equal(overrides(b).at(-1), 'system', 'a service on System is still left to Firefox without a host report');
+  b._.fromHost({ type: 'colourScheme', scheme: 'light' });
+  await new Promise((r) => setImmediate(r));
+  assert.equal((await ask(b, { type: 'getState' })).systemScheme, 'light', 'the host stays authoritative');
+});
+
+test('colour scheme: an override already in place at start-up is not mistaken for the desktop', async () => {
+  const b = createFakeBrowser();
+  const { config } = fixture();
+  b.browserSettings.overrideContentColorScheme.value = 'dark';
+  await boot(b, config, { matchMedia: desktopMedia(b, 'light') });
+  assert.equal((await ask(b, { type: 'getState' })).systemScheme, null);
 });
 
 test('colour scheme: a change in Settings is applied at once to the shown service', async () => {

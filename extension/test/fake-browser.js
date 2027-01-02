@@ -157,7 +157,11 @@ export function createFakeBrowser() {
     async reset() { b.theme.calls.push({ reset: true }); },
   };
   b.browserSettings = {
-    overrideContentColorScheme: { calls: [], async set(v) { b.browserSettings.overrideContentColorScheme.calls.push(clone(v)); return true; } },
+    overrideContentColorScheme: {
+      calls: [], value: 'system', // what Firefox has now; another extension or an earlier run may have left something else
+      async get() { return { value: b.browserSettings.overrideContentColorScheme.value, levelOfControl: 'controllable_by_this_extension' }; },
+      async set(v) { const s = b.browserSettings.overrideContentColorScheme; s.calls.push(clone(v)); s.value = v.value; return true; },
+    },
   };
   b.webRequest = { onBeforeRequest: event() };
   b.webNavigation = { onBeforeNavigate: event() };
